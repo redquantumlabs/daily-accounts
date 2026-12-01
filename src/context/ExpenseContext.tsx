@@ -1,11 +1,17 @@
-import React, { createContext, useState, useContext, useEffect } from 'react';
-import { InteractionManager, AppState } from 'react-native';
+import React, { createContext, useState, useContext, useEffect, useRef, useCallback } from 'react';
+import { InteractionManager, AppState, DeviceEventEmitter } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuthContext } from './AuthContext';
 import { parseISOYear, parseISOMonth } from '../utils/dateUtils';
 import { scheduleAllNotifications } from '../utils/notificationScheduler';
 import { roundAmount } from '../utils/format';
-import { scheduleExpenseTrigger, cancelScheduledExpenseTrigger, notifyScheduledExpenseAdded } from '../utils/scheduledExpenseScheduler';
+import {
+  scheduleExpenseTrigger,
+  cancelScheduledExpenseTrigger,
+  notifyScheduledExpenseAdded,
+  syncScheduledExpenseAlarms,
+  hasNativeScheduledExpenseAlarm,
+} from '../utils/scheduledExpenseScheduler';
 import { FlipCardConfig, FlipCardPair, DEFAULT_FLIP_CARD_CONFIG } from '../types/flipCard';
 
 export interface Expense {
@@ -302,7 +308,7 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
         initialExpenses = JSON.parse(storedExpenses);
       }
 
-      // Load scheduled expenses and check for any due items
+      // Load scheduled expenses (due items are processed atomically after load finishes)
       const storedScheduled = data[scheduledExpensesStorageKey];
       let currentScheduled: ScheduledExpense[] = [];
       if (storedScheduled) {
@@ -313,43 +319,8 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
         }
       }
 
-      const nowTime = Date.now();
-      let hasDueItems = false;
-      const newlyCommittedExpenses: Expense[] = [];
-
-      const updatedScheduled = currentScheduled.map(item => {
-        if (!item.isProcessed && new Date(item.scheduleDate).getTime() <= nowTime) {
-          hasDueItems = true;
-          const newExp: Expense = {
-            id: Date.now().toString() + '_' + Math.random().toString(36).substr(2, 4),
-            amount: roundAmount(item.amount),
-            description: item.description,
-            date: new Date(item.expenseDate).toISOString(),
-            categoryId: item.categoryId,
-            paymentModeId: item.paymentModeId,
-          };
-          newlyCommittedExpenses.push(newExp);
-          return {
-            ...item,
-            isProcessed: true,
-            processedAt: new Date().toISOString(),
-          };
-        }
-        return item;
-      });
-
-      if (hasDueItems && newlyCommittedExpenses.length > 0) {
-        setScheduledExpenses(updatedScheduled);
-        await AsyncStorage.setItem(scheduledExpensesStorageKey, JSON.stringify(updatedScheduled));
-
-        const merged = [...newlyCommittedExpenses, ...initialExpenses];
-        merged.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-        setExpenses(merged);
-        await AsyncStorage.setItem(storageKey, JSON.stringify(merged));
-      } else {
-        setScheduledExpenses(currentScheduled);
-        setExpenses(initialExpenses);
-      }
+      setScheduledExpenses(currentScheduled);
+      setExpenses(initialExpenses);
 
       const storedCategories = data[categoriesStorageKey];
       if (storedCategories) {
@@ -770,8 +741,45 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
     await AsyncStorage.setItem(scheduledExpensesStorageKey, JSON.stringify(updated));
   };
 
-  const processPendingScheduledExpenses = async () => {
+  const isProcessingScheduledRef = useRef(false);
+
+  const syncScheduledAndExpensesFromStorage = useCallback(async () => {
+    const [storedScheduled, storedExps] = await Promise.all([
+      AsyncStorage.getItem(scheduledExpensesStorageKey),
+      AsyncStorage.getItem(storageKey),
+    ]);
+
+    if (storedScheduled) {
+      const list: ScheduledExpense[] = JSON.parse(storedScheduled);
+      setScheduledExpenses(prev => {
+        if (JSON.stringify(prev) !== storedScheduled) {
+          return list;
+        }
+        return prev;
+      });
+    }
+
+    if (storedExps) {
+      const parsed: Expense[] = JSON.parse(storedExps);
+      setExpenses(prev => {
+        if (JSON.stringify(prev) !== storedExps) {
+          return parsed;
+        }
+        return prev;
+      });
+    }
+  }, [scheduledExpensesStorageKey, storageKey]);
+
+  const processPendingScheduledExpenses = useCallback(async () => {
+    if (isProcessingScheduledRef.current) return;
+    isProcessingScheduledRef.current = true;
     try {
+      if (hasNativeScheduledExpenseAlarm()) {
+        await syncScheduledExpenseAlarms();
+        await syncScheduledAndExpensesFromStorage();
+        return;
+      }
+
       const stored = await AsyncStorage.getItem(scheduledExpensesStorageKey);
       if (!stored) return;
       const list: ScheduledExpense[] = JSON.parse(stored);
@@ -819,34 +827,19 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
           notifyScheduledExpenseAdded(item, currency).catch(() => {});
         }
       } else {
-        // Sync state if background task or storage processed items
-        const pendingInStorage = list.filter(i => !i.isProcessed);
-        setScheduledExpenses(prev => {
-          const pendingInPrev = prev.filter(i => !i.isProcessed);
-          if (pendingInStorage.length !== pendingInPrev.length) {
-            return list;
-          }
-          return prev;
-        });
-
-        const storedExps = await AsyncStorage.getItem(storageKey);
-        if (storedExps) {
-          const parsed = JSON.parse(storedExps);
-          setExpenses(prev => {
-            if (parsed.length !== prev.length) {
-              return parsed;
-            }
-            return prev;
-          });
-        }
+        await syncScheduledAndExpensesFromStorage();
       }
     } catch {
       // silent catch
+    } finally {
+      isProcessingScheduledRef.current = false;
     }
-  };
+  }, [currency, scheduledExpensesStorageKey, storageKey, syncScheduledAndExpensesFromStorage]);
 
-  // Foreground periodic check & AppState active listener
+  // Foreground periodic check, native update event, & AppState active listener
   useEffect(() => {
+    if (isLoading) return;
+
     processPendingScheduledExpenses();
 
     const interval = setInterval(() => {
@@ -859,11 +852,16 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
     });
 
+    const nativeEventSub = DeviceEventEmitter.addListener('ScheduledExpensesUpdated', () => {
+      syncScheduledAndExpensesFromStorage().catch(() => {});
+    });
+
     return () => {
       clearInterval(interval);
       sub.remove();
+      nativeEventSub.remove();
     };
-  }, [currency]);
+  }, [isLoading, processPendingScheduledExpenses, syncScheduledAndExpensesFromStorage]);
 
   const reorderExpensesByDate = async (dateStr: string, reorderedDayExpenses: Expense[]) => {
     const otherExpenses = expenses.filter(e => new Date(e.date).toDateString() !== dateStr);

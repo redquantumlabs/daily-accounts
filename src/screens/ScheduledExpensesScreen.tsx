@@ -4,7 +4,9 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
+  AppState,
 } from 'react-native';
+import notifee from '@notifee/react-native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import AppText from '../components/AppText';
 import EmptyState from '../components/EmptyState';
@@ -14,6 +16,7 @@ import { useAlert } from '../context/AlertContext';
 import { formatAmount } from '../utils/format';
 import ScheduleExpenseModal from '../components/ScheduleExpenseModal';
 import { parseDateToTimestamp } from '../utils/dateUtils';
+import { canScheduleExactScheduledAlarms } from '../utils/scheduledExpenseScheduler';
 
 type ScheduledTab = 'pending' | 'archived';
 
@@ -36,6 +39,18 @@ export default function ScheduledExpensesScreen({ route }: any) {
   const [activeTab, setActiveTab] = useState<ScheduledTab>(route?.params?.initialTab || 'pending');
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [selectedItemToEdit, setSelectedItemToEdit] = useState<ScheduledExpense | null>(null);
+  const [exactAlarmAllowed, setExactAlarmAllowed] = useState(true);
+
+  useEffect(() => {
+    const checkAlarmPerm = () => {
+      canScheduleExactScheduledAlarms().then(setExactAlarmAllowed).catch(() => {});
+    };
+    checkAlarmPerm();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') checkAlarmPerm();
+    });
+    return () => sub.remove();
+  }, []);
 
   useEffect(() => {
     if (route?.params?.initialTab) {
@@ -349,6 +364,21 @@ export default function ScheduledExpensesScreen({ route }: any) {
             />
           ) : (
             <View style={styles.listContainer}>
+              {/* Exact Alarm Permission Warning */}
+              {!exactAlarmAllowed && (
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => notifee.openAlarmPermissionSettings().catch(() => {})}
+                  style={[styles.infoBanner, { backgroundColor: 'rgba(245, 158, 11, 0.12)', borderColor: 'rgba(245, 158, 11, 0.35)' }]}
+                >
+                  <Ionicons name="warning-outline" size={20} color="#D97706" style={{ marginRight: 8 }} />
+                  <AppText style={[styles.infoBannerText, { color: colors.text }]}>
+                    Exact alarm permission is disabled. Tap to allow Alarms & Reminders so expenses auto-add on time.
+                  </AppText>
+                  <Ionicons name="chevron-forward" size={16} color="#D97706" style={{ marginLeft: 6 }} />
+                </TouchableOpacity>
+              )}
+
               {/* Top Info Banner for Pending */}
               <View style={[styles.infoBanner, { backgroundColor: colors.card, borderColor: colors.border }]}>
                 <Ionicons name="information-circle-outline" size={20} color={colors.primary} style={{ marginRight: 8 }} />

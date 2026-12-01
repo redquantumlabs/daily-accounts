@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import notifee from '@notifee/react-native';
 import { SCHEDULED_EXPENSES_CHANNEL_ID, SCHEDULED_EXPENSES_TRIGGER_PREFIX } from '../utils/scheduledExpenseConstants';
 import { roundAmount } from '../utils/format';
+import { hasNativeScheduledExpenseAlarm, syncScheduledExpenseAlarms } from '../utils/scheduledExpenseScheduler';
 
 let isPerformingTask = false;
 
@@ -10,6 +11,11 @@ export const performScheduledExpenseTask = async (targetNotificationId?: string)
   isPerformingTask = true;
 
   try {
+    if (hasNativeScheduledExpenseAlarm()) {
+      await syncScheduledExpenseAlarms();
+      return;
+    }
+
     const scheduledKey = '@app_scheduled_expenses';
     const expensesKey = '@app_expenses';
     const currencyKey = '@app_currency';
@@ -24,7 +30,7 @@ export const performScheduledExpenseTask = async (targetNotificationId?: string)
 
     const scheduledList: any[] = JSON.parse(storedScheduled);
     const expensesList: any[] = storedExpenses ? JSON.parse(storedExpenses) : [];
-    const currency = storedCurrency || '$';
+    const currency = storedCurrency || '';
 
     const targetId = targetNotificationId ? targetNotificationId.replace(SCHEDULED_EXPENSES_TRIGGER_PREFIX, '') : null;
     const now = Date.now();
