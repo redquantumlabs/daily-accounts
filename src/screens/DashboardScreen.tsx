@@ -1443,6 +1443,7 @@ export default function DashboardScreen({ navigation }: any) {
     barItemStyle,
     amountFontSize = 9,
     labelFontSize = 10,
+    lockBadgeSize = 24,
     isFlippable = false,
     onFlip,
   }: {
@@ -1459,6 +1460,7 @@ export default function DashboardScreen({ navigation }: any) {
     barItemStyle: any;
     amountFontSize?: number;
     labelFontSize?: number;
+    lockBadgeSize?: number;
     isFlippable?: boolean;
     onFlip?: () => void;
   }) => (
@@ -1541,9 +1543,9 @@ export default function DashboardScreen({ navigation }: any) {
                     >
                       <View
                         style={{
-                          width: 24,
-                          height: 24,
-                          borderRadius: 12,
+                          width: lockBadgeSize,
+                          height: lockBadgeSize,
+                          borderRadius: lockBadgeSize / 2,
                           backgroundColor: 'rgba(255,255,255,0.14)',
                           borderWidth: 1,
                           borderColor: 'rgba(255,255,255,0.22)',
@@ -1551,7 +1553,7 @@ export default function DashboardScreen({ navigation }: any) {
                           justifyContent: 'center',
                         }}
                       >
-                        <Ionicons name="lock-closed-outline" size={12} color="rgba(255,255,255,0.75)" />
+                        <Ionicons name="lock-closed-outline" size={Math.max(9, Math.round(lockBadgeSize * 0.5))} color="rgba(255,255,255,0.75)" />
                       </View>
                       <View
                         style={{
@@ -1605,13 +1607,21 @@ export default function DashboardScreen({ navigation }: any) {
       onFlip,
     });
 
-  const renderMonthlyChartCard = (isFlippable = false, onFlip?: () => void) =>
-    renderBarChartCard({
+  const renderMonthlyChartCard = (isFlippable = false, onFlip?: () => void) => {
+    const now = new Date();
+    const currentMonth = now.getMonth();
+    const currentYear = now.getFullYear();
+
+    return renderBarChartCard({
       title: 'Monthly Spending Chart',
-      items: monthlyData.map((amount, index) => ({
-        label: SHORT_MONTHS[index],
-        amount,
-      })),
+      items: monthlyData.map((amount, index) => {
+        const isFutureMonth = selectedYear > currentYear || (selectedYear === currentYear && index > currentMonth);
+        return {
+          label: SHORT_MONTHS[index],
+          amount,
+          isLocked: isFutureMonth && amount === 0,
+        };
+      }),
       yAxisMax: monthlyBudget > 0 ? monthlyBudget : maxExpense,
       budgetLimit: monthlyBudget,
       isHidden: isYearlyBarChartHidden,
@@ -1623,9 +1633,11 @@ export default function DashboardScreen({ navigation }: any) {
       barItemStyle: { width: '6.9%' },
       amountFontSize: 6,
       labelFontSize: 9,
+      lockBadgeSize: 16,
       isFlippable,
       onFlip,
     });
+  };
 
   const renderYearlyChartCard = (isFlippable = false, onFlip?: () => void) =>
     renderBarChartCard({
