@@ -1,6 +1,7 @@
 export type DashboardCardId =
   | 'monthly_spending'
   | 'yearly_spending'
+  | 'weekly_chart'
   | 'monthly_chart'
   | 'yearly_chart'
   | 'monthly_calendar'
@@ -37,6 +38,12 @@ export const AVAILABLE_DASHBOARD_CARDS: DashboardCardMeta[] = [
     name: 'Yearly Spending Card',
     category: 'Spending',
     icon: 'cash-outline',
+  },
+  {
+    id: 'weekly_chart',
+    name: 'Weekly Spending Chart',
+    category: 'Chart',
+    icon: 'stats-chart-outline',
   },
   {
     id: 'monthly_chart',

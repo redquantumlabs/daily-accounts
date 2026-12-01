@@ -33,6 +33,9 @@ const INCOME_MONTHS = [
   'July', 'August', 'September', 'October', 'November', 'December'
 ];
 
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WEEK_DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
 const formatCompact = (num: number) => {
   if (num >= 1000000) return (num / 1000000).toFixed(2) + 'M';
   if (num >= 1000) return (num / 1000).toFixed(2) + 'k';
@@ -626,7 +629,7 @@ export default function DashboardScreen({ navigation }: any) {
             if (savedSkipped) {
               targets = JSON.parse(savedSkipped);
             }
-          } catch (e) {}
+          } catch (e) { }
           const { performAutoDownloadTask } = require('../tasks/autoDownloadTask');
           await performAutoDownloadTask('Auto Download (Retry)', undefined, targets);
         }
@@ -956,6 +959,10 @@ export default function DashboardScreen({ navigation }: any) {
 
   const [selectedMonth, setSelectedMonth] = useState<number>(currentMonthIndex);
   const [selectedYear, setSelectedYear] = useState<number>(currentYearVal);
+  const [selectedWeekStart, setSelectedWeekStart] = useState<Date>(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
+  });
 
   const [isMonthFilterVisible, setIsMonthFilterVisible] = useState(false);
   const [isYearFilterVisible, setIsYearFilterVisible] = useState(false);
@@ -970,6 +977,7 @@ export default function DashboardScreen({ navigation }: any) {
   const [isYearlyCardHidden, setIsYearlyCardHidden] = React.useState(!isAmountsVisible);
   const [isMonthlyCalendarHidden, setIsMonthlyCalendarHidden] = React.useState(!isAmountsVisible);
   const [isYearlyCalendarHidden, setIsYearlyCalendarHidden] = React.useState(!isAmountsVisible);
+  const [isWeeklyBarChartHidden, setIsWeeklyBarChartHidden] = React.useState(!isAmountsVisible);
   const [isYearlyBarChartHidden, setIsYearlyBarChartHidden] = React.useState(!isAmountsVisible);
   const [isAllYearsBarChartHidden, setIsAllYearsBarChartHidden] = React.useState(!isAmountsVisible);
   const [isAllYearsCalendarHidden, setIsAllYearsCalendarHidden] = React.useState(!isAmountsVisible);
@@ -979,6 +987,7 @@ export default function DashboardScreen({ navigation }: any) {
     setIsYearlyCardHidden(!isAmountsVisible);
     setIsMonthlyCalendarHidden(!isAmountsVisible);
     setIsYearlyCalendarHidden(!isAmountsVisible);
+    setIsWeeklyBarChartHidden(!isAmountsVisible);
     setIsYearlyBarChartHidden(!isAmountsVisible);
     setIsAllYearsBarChartHidden(!isAmountsVisible);
     setIsAllYearsCalendarHidden(!isAmountsVisible);
@@ -1122,6 +1131,60 @@ export default function DashboardScreen({ navigation }: any) {
       });
     return expensesMap;
   }, [expenses, selectedYear]);
+
+  const weeklyData = useMemo(() => {
+    const start = new Date(
+      selectedWeekStart.getFullYear(),
+      selectedWeekStart.getMonth(),
+      selectedWeekStart.getDate()
+    );
+    const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7);
+    const startMs = start.getTime();
+    const endMs = end.getTime();
+    const totals = new Array(7).fill(0);
+
+    expenses.forEach(exp => {
+      const d = new Date(exp.date);
+      const t = d.getTime();
+      if (t >= startMs && t < endMs) {
+        const expDayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+        const dayIndex = Math.round((expDayStart - startMs) / 86400000);
+        if (dayIndex >= 0 && dayIndex < 7) {
+          totals[dayIndex] += exp.amount;
+        }
+      }
+    });
+
+    return totals.map((amount, index) => ({
+      label: WEEK_DAY_LABELS[index],
+      amount,
+    }));
+  }, [expenses, selectedWeekStart]);
+
+  const maxWeeklyExpense = Math.max(...weeklyData.map(d => d.amount), 1);
+
+  const weeklyRangeLabel = useMemo(() => {
+    const weekEnd = new Date(
+      selectedWeekStart.getFullYear(),
+      selectedWeekStart.getMonth(),
+      selectedWeekStart.getDate() + 6
+    );
+    const startDay = selectedWeekStart.getDate();
+    const endDay = weekEnd.getDate();
+    const startMonth = SHORT_MONTHS[selectedWeekStart.getMonth()];
+    const endMonth = SHORT_MONTHS[weekEnd.getMonth()];
+    const startYear = selectedWeekStart.getFullYear();
+    const endYear = weekEnd.getFullYear();
+
+    if (startYear !== endYear) {
+      return `${startDay} ${startMonth} '${String(startYear).slice(-2)} - ${endDay} ${endMonth} '${String(endYear).slice(-2)}`;
+    }
+    const yearSuffix = endYear !== currentYearVal ? ` ${endYear}` : '';
+    if (selectedWeekStart.getMonth() === weekEnd.getMonth()) {
+      return `${startDay} - ${endDay} ${endMonth}${yearSuffix}`;
+    }
+    return `${startDay} ${startMonth} - ${endDay} ${endMonth}${yearSuffix}`;
+  }, [selectedWeekStart, currentYearVal]);
 
   const monthlyData = useMemo(() => {
     const data = new Array(12).fill(0);
@@ -1355,51 +1418,87 @@ export default function DashboardScreen({ navigation }: any) {
     />
   );
 
-  const renderMonthlyChartCard = (isFlippable = false, onFlip?: () => void) => (
+  const renderBarChartCard = ({
+    title,
+    items,
+    yAxisMax,
+    budgetLimit = 0,
+    isHidden,
+    onToggleHidden,
+    headerRightLabel,
+    onPrev,
+    onNext,
+    barJustifyContent = 'space-between',
+    barItemStyle,
+    amountFontSize = 9,
+    labelFontSize = 10,
+    isFlippable = false,
+    onFlip,
+  }: {
+    title: string;
+    items: { label: string | number; amount: number }[];
+    yAxisMax: number;
+    budgetLimit?: number;
+    isHidden: boolean;
+    onToggleHidden: () => void;
+    headerRightLabel?: string;
+    onPrev?: () => void;
+    onNext?: () => void;
+    barJustifyContent?: 'space-between' | 'space-around';
+    barItemStyle: any;
+    amountFontSize?: number;
+    labelFontSize?: number;
+    isFlippable?: boolean;
+    onFlip?: () => void;
+  }) => (
     <PremiumCardBackground color={colors.primary}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, marginLeft: 4, marginRight: 4 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
-          <AppText style={{ fontSize: 16, fontWeight: 'bold', color: '#FFF' }} numberOfLines={1}>
-            Monthly Spending Chart
+          <AppText style={{ fontSize: 16, fontWeight: 'bold', color: '#FFF', flexShrink: 1 }} numberOfLines={1} adjustsFontSizeToFit>
+            {title}
           </AppText>
           {isFlippable && <CardFlipButton onFlip={onFlip} />}
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <AppText style={{ fontSize: 14, color: 'rgba(255,255,255,0.8)', fontWeight: '600', marginRight: 10 }}>
-            {selectedYear}
-          </AppText>
-          <TouchableOpacity onPress={() => setIsYearlyBarChartHidden(!isYearlyBarChartHidden)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-            <Ionicons name={isYearlyBarChartHidden ? 'eye-off-outline' : 'eye-outline'} size={18} color="rgba(255,255,255,0.7)" />
+          {headerRightLabel ? (
+            <AppText style={{ fontSize: 13, color: 'rgba(255,255,255,0.8)', fontWeight: '600', marginRight: 10 }} numberOfLines={1}>
+              {headerRightLabel}
+            </AppText>
+          ) : null}
+          <TouchableOpacity onPress={onToggleHidden} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+            <Ionicons name={isHidden ? 'eye-off-outline' : 'eye-outline'} size={18} color="rgba(255,255,255,0.7)" />
           </TouchableOpacity>
         </View>
       </View>
 
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, paddingHorizontal: 4 }}>
-        <TouchableOpacity onPress={handlePrevYear} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-          <Ionicons name="chevron-back" size={20} color="#FFF" />
-        </TouchableOpacity>
-        <TouchableOpacity onPress={handleNextYear} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-          <Ionicons name="chevron-forward" size={20} color="#FFF" />
-        </TouchableOpacity>
-      </View>
+      {(onPrev || onNext) && (
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, paddingHorizontal: 4 }}>
+          <TouchableOpacity onPress={onPrev} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+            <Ionicons name="chevron-back" size={20} color="#FFF" />
+          </TouchableOpacity>
+          <TouchableOpacity onPress={onNext} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+            <Ionicons name="chevron-forward" size={20} color="#FFF" />
+          </TouchableOpacity>
+        </View>
+      )}
 
       <View style={{ flexDirection: 'row', height: 180, marginTop: 4 }}>
         <View style={{ justifyContent: 'space-between', paddingRight: 8, paddingBottom: 20 }}>
           {[
-            monthlyBudget > 0 ? monthlyBudget : maxExpense,
-            (monthlyBudget > 0 ? monthlyBudget : maxExpense) * 0.80,
-            (monthlyBudget > 0 ? monthlyBudget : maxExpense) * 0.60,
-            (monthlyBudget > 0 ? monthlyBudget : maxExpense) * 0.40,
-            (monthlyBudget > 0 ? monthlyBudget : maxExpense) * 0.20,
+            yAxisMax,
+            yAxisMax * 0.80,
+            yAxisMax * 0.60,
+            yAxisMax * 0.40,
+            yAxisMax * 0.20,
             0
           ].map((val, idx) => (
             <AppText key={idx} style={{ fontSize: 9, color: 'rgba(255,255,255,0.6)', textAlign: 'right' }}>
-              {isYearlyBarChartHidden ? '•••••' : `${currency}${formatCompact(val)}`}
+              {isHidden ? '•••••' : `${currency}${formatCompact(val)}`}
             </AppText>
           ))}
         </View>
 
-        <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', position: 'relative' }}>
+        <View style={{ flex: 1, flexDirection: 'row', justifyContent: barJustifyContent, alignItems: 'flex-end', position: 'relative' }}>
           <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, justifyContent: 'space-between', paddingBottom: 20, zIndex: -1 }}>
             {[1, 2, 3, 4, 5, 6].map((_, i) => (
               <View key={i} style={{ height: 12, justifyContent: 'center' }}>
@@ -1407,95 +1506,25 @@ export default function DashboardScreen({ navigation }: any) {
               </View>
             ))}
           </View>
-          {monthlyData.map((amount, index) => {
-            const yAxisMax = monthlyBudget > 0 ? monthlyBudget : maxExpense;
-            const heightPercentage = Math.min((amount / yAxisMax) * 100, 100);
-            const barColor = amount === 0
-              ? 'rgba(255,255,255,0.2)'
-              : (monthlyBudget > 0
-                ? (amount > monthlyBudget ? '#ff4444' : (amount >= monthlyBudget * 0.8 ? '#ffbb33' : '#FFF'))
-                : '#FFF');
-            return (
-              <View key={index} style={{ alignItems: 'center', width: '6.9%', height: '100%', justifyContent: 'flex-end' }}>
-                <View style={{ flex: 1, justifyContent: 'flex-end', width: '100%', paddingBottom: 4 }}>
-                  {!isYearlyBarChartHidden && amount > 0 && (
-                    <AppText style={{ fontSize: 6, color: '#FFF', opacity: 0.8, marginBottom: 4, textAlign: 'center' }} numberOfLines={1} adjustsFontSizeToFit>
-                      {`${currency}${formatCompact(amount)}`}
-                    </AppText>
-                  )}
-                  <View style={{ width: '100%', height: isYearlyBarChartHidden ? 0 : `${heightPercentage}%`, backgroundColor: barColor, borderRadius: 4, minHeight: 4 }} />
-                </View>
-                <AppText style={{ fontSize: 9, color: '#FFF', opacity: 0.8, height: 16 }} numberOfLines={1} adjustsFontSizeToFit>
-                  {['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][index]}
-                </AppText>
-              </View>
-            );
-          })}
-        </View>
-      </View>
-    </PremiumCardBackground>
-  );
-
-  const renderYearlyChartCard = (isFlippable = false, onFlip?: () => void) => (
-    <PremiumCardBackground color={colors.primary}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, marginLeft: 4, marginRight: 4 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
-          <AppText style={{ fontSize: 16, fontWeight: 'bold', color: '#FFF' }} numberOfLines={1}>
-            Yearly Spending Chart
-          </AppText>
-          {isFlippable && <CardFlipButton onFlip={onFlip} />}
-        </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <TouchableOpacity onPress={() => setIsAllYearsBarChartHidden(!isAllYearsBarChartHidden)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-            <Ionicons name={isAllYearsBarChartHidden ? 'eye-off-outline' : 'eye-outline'} size={18} color="rgba(255,255,255,0.7)" />
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      <View style={{ flexDirection: 'row', height: 180, marginTop: 4 }}>
-        <View style={{ justifyContent: 'space-between', paddingRight: 8, paddingBottom: 20 }}>
-          {[
-            yearlyBudget > 0 ? yearlyBudget : maxYearExpense,
-            (yearlyBudget > 0 ? yearlyBudget : maxYearExpense) * 0.80,
-            (yearlyBudget > 0 ? yearlyBudget : maxYearExpense) * 0.60,
-            (yearlyBudget > 0 ? yearlyBudget : maxYearExpense) * 0.40,
-            (yearlyBudget > 0 ? yearlyBudget : maxYearExpense) * 0.20,
-            0
-          ].map((val, idx) => (
-            <AppText key={idx} style={{ fontSize: 9, color: 'rgba(255,255,255,0.6)', textAlign: 'right' }}>
-              {isAllYearsBarChartHidden ? '•••••' : `${currency}${formatCompact(val)}`}
-            </AppText>
-          ))}
-        </View>
-
-        <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'space-around', alignItems: 'flex-end', position: 'relative' }}>
-          <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, justifyContent: 'space-between', paddingBottom: 20, zIndex: -1 }}>
-            {[1, 2, 3, 4, 5, 6].map((_, i) => (
-              <View key={i} style={{ height: 12, justifyContent: 'center' }}>
-                <View style={{ height: 1, backgroundColor: 'rgba(255,255,255,0.2)' }} />
-              </View>
-            ))}
-          </View>
-          {yearlyDataForChart.map((item, index) => {
-            const yAxisMax = yearlyBudget > 0 ? yearlyBudget : maxYearExpense;
+          {items.map((item, index) => {
             const heightPercentage = Math.min((item.amount / yAxisMax) * 100, 100);
             const barColor = item.amount === 0
               ? 'rgba(255,255,255,0.2)'
-              : (yearlyBudget > 0
-                ? (item.amount > yearlyBudget ? '#ff4444' : (item.amount >= yearlyBudget * 0.8 ? '#ffbb33' : '#FFF'))
+              : (budgetLimit > 0
+                ? (item.amount > budgetLimit ? '#ff4444' : (item.amount >= budgetLimit * 0.8 ? '#ffbb33' : '#FFF'))
                 : '#FFF');
             return (
-              <View key={index} style={{ alignItems: 'center', flex: 1, marginHorizontal: 2, maxWidth: 50, height: '100%', justifyContent: 'flex-end' }}>
+              <View key={index} style={[{ alignItems: 'center', height: '100%', justifyContent: 'flex-end' }, barItemStyle]}>
                 <View style={{ flex: 1, justifyContent: 'flex-end', width: '100%', paddingBottom: 4 }}>
-                  {!isAllYearsBarChartHidden && item.amount > 0 && (
-                    <AppText style={{ fontSize: 9, color: '#FFF', opacity: 0.8, marginBottom: 4, textAlign: 'center' }} numberOfLines={1} adjustsFontSizeToFit>
+                  {!isHidden && item.amount > 0 && (
+                    <AppText style={{ fontSize: amountFontSize, color: '#FFF', opacity: 0.8, marginBottom: 4, textAlign: 'center' }} numberOfLines={1} adjustsFontSizeToFit>
                       {`${currency}${formatCompact(item.amount)}`}
                     </AppText>
                   )}
-                  <View style={{ width: '100%', height: isAllYearsBarChartHidden ? 0 : `${heightPercentage}%`, backgroundColor: barColor, borderRadius: 4, minHeight: 4 }} />
+                  <View style={{ width: '100%', height: isHidden ? 0 : `${heightPercentage}%`, backgroundColor: barColor, borderRadius: 4, minHeight: 4 }} />
                 </View>
-                <AppText style={{ fontSize: 10, color: '#FFF', opacity: 0.8, height: 16 }} numberOfLines={1} adjustsFontSizeToFit>
-                  {item.year}
+                <AppText style={{ fontSize: labelFontSize, color: '#FFF', opacity: 0.8, height: 16 }} numberOfLines={1} adjustsFontSizeToFit>
+                  {item.label}
                 </AppText>
               </View>
             );
@@ -1504,6 +1533,65 @@ export default function DashboardScreen({ navigation }: any) {
       </View>
     </PremiumCardBackground>
   );
+
+  const renderWeeklyChartCard = (isFlippable = false, onFlip?: () => void) =>
+    renderBarChartCard({
+      title: 'Weekly Spending Chart',
+      items: weeklyData,
+      yAxisMax: maxWeeklyExpense,
+      isHidden: isWeeklyBarChartHidden,
+      onToggleHidden: () => setIsWeeklyBarChartHidden(!isWeeklyBarChartHidden),
+      headerRightLabel: weeklyRangeLabel,
+      onPrev: handlePrevWeek,
+      onNext: handleNextWeek,
+      barJustifyContent: 'space-around',
+      barItemStyle: { flex: 1, marginHorizontal: 3, maxWidth: 38 },
+      amountFontSize: 8,
+      labelFontSize: 10,
+      isFlippable,
+      onFlip,
+    });
+
+  const renderMonthlyChartCard = (isFlippable = false, onFlip?: () => void) =>
+    renderBarChartCard({
+      title: 'Monthly Spending Chart',
+      items: monthlyData.map((amount, index) => ({
+        label: SHORT_MONTHS[index],
+        amount,
+      })),
+      yAxisMax: monthlyBudget > 0 ? monthlyBudget : maxExpense,
+      budgetLimit: monthlyBudget,
+      isHidden: isYearlyBarChartHidden,
+      onToggleHidden: () => setIsYearlyBarChartHidden(!isYearlyBarChartHidden),
+      headerRightLabel: String(selectedYear),
+      onPrev: handlePrevYear,
+      onNext: handleNextYear,
+      barJustifyContent: 'space-between',
+      barItemStyle: { width: '6.9%' },
+      amountFontSize: 6,
+      labelFontSize: 9,
+      isFlippable,
+      onFlip,
+    });
+
+  const renderYearlyChartCard = (isFlippable = false, onFlip?: () => void) =>
+    renderBarChartCard({
+      title: 'Yearly Spending Chart',
+      items: yearlyDataForChart.map(item => ({
+        label: item.year,
+        amount: item.amount,
+      })),
+      yAxisMax: yearlyBudget > 0 ? yearlyBudget : maxYearExpense,
+      budgetLimit: yearlyBudget,
+      isHidden: isAllYearsBarChartHidden,
+      onToggleHidden: () => setIsAllYearsBarChartHidden(!isAllYearsBarChartHidden),
+      barJustifyContent: 'space-around',
+      barItemStyle: { flex: 1, marginHorizontal: 2, maxWidth: 50 },
+      amountFontSize: 9,
+      labelFontSize: 10,
+      isFlippable,
+      onFlip,
+    });
 
   const renderCardContent = (cardId: DashboardCardId, isFlippable: boolean, onFlip?: () => void) => {
     switch (cardId) {
@@ -1517,6 +1605,8 @@ export default function DashboardScreen({ navigation }: any) {
         return renderYearlyCalendarCard(isFlippable, onFlip);
       case 'all_years_calendar':
         return renderAllYearsCalendarCard(isFlippable, onFlip);
+      case 'weekly_chart':
+        return renderWeeklyChartCard(isFlippable, onFlip);
       case 'monthly_chart':
         return renderMonthlyChartCard(isFlippable, onFlip);
       case 'yearly_chart':
@@ -1533,6 +1623,7 @@ export default function DashboardScreen({ navigation }: any) {
       'monthly_calendar',
       'yearly_calendar',
       'all_years_calendar',
+      'weekly_chart',
       'monthly_chart',
       'yearly_chart',
     ];
@@ -1545,6 +1636,7 @@ export default function DashboardScreen({ navigation }: any) {
           {renderMonthlyCalendarCard(false)}
           {renderYearlyCalendarCard(false)}
           {renderAllYearsCalendarCard(false)}
+          {renderWeeklyChartCard(false)}
           {renderMonthlyChartCard(false)}
           {renderYearlyChartCard(false)}
         </View>
@@ -1627,6 +1719,14 @@ export default function DashboardScreen({ navigation }: any) {
     }
   };
 
+  const handlePrevWeek = () => {
+    setSelectedWeekStart(prev => new Date(prev.getFullYear(), prev.getMonth(), prev.getDate() - 7));
+  };
+
+  const handleNextWeek = () => {
+    setSelectedWeekStart(prev => new Date(prev.getFullYear(), prev.getMonth(), prev.getDate() + 7));
+  };
+
   const handlePrevYear = () => {
     setSelectedYear(selectedYear - 1);
   };
@@ -1642,114 +1742,114 @@ export default function DashboardScreen({ navigation }: any) {
         <View style={[{ flex: 1 }, activeView !== 'accounts' && { display: 'none' }]}>
           {visitedViews.accounts && (
             <View style={{ flex: 1 }}>
-          <DownloadProgressModal visible={isDownloading} message="Generating PDF report…" />
-          <Modal
-            visible={activeDropdown !== null}
-            transparent={true}
-            animationType="fade"
-            onRequestClose={() => setActiveDropdown(null)}
-          >
-            <TouchableWithoutFeedback onPress={() => setActiveDropdown(null)}>
-              <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.1)' }}>
-                <TouchableWithoutFeedback>
-                  <View
-                    style={{
-                      position: 'absolute',
-                      top: dropdownCoords.top,
-                      right: dropdownCoords.right,
-                      borderRadius: 10,
-                      elevation: 8,
-                      shadowColor: '#000',
-                      shadowOffset: { width: 0, height: 4 },
-                      shadowOpacity: 0.25,
-                      shadowRadius: 6,
-                      minWidth: 145,
-                      backgroundColor: colors.surface,
-                      borderWidth: 1,
-                      borderColor: colors.border,
-                      overflow: 'hidden',
-                    }}
-                  >
-                    {activeDropdown === 'TOTAL_CARD' ? (
-                      <TouchableOpacity
-                        style={{ flexDirection: 'row', alignItems: 'center', padding: 12, paddingHorizontal: 16 }}
-                        onPress={handleDownloadAllAccountsPDF}
-                        disabled={isDownloading}
+              <DownloadProgressModal visible={isDownloading} message="Generating PDF report…" />
+              <Modal
+                visible={activeDropdown !== null}
+                transparent={true}
+                animationType="fade"
+                onRequestClose={() => setActiveDropdown(null)}
+              >
+                <TouchableWithoutFeedback onPress={() => setActiveDropdown(null)}>
+                  <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.1)' }}>
+                    <TouchableWithoutFeedback>
+                      <View
+                        style={{
+                          position: 'absolute',
+                          top: dropdownCoords.top,
+                          right: dropdownCoords.right,
+                          borderRadius: 10,
+                          elevation: 8,
+                          shadowColor: '#000',
+                          shadowOffset: { width: 0, height: 4 },
+                          shadowOpacity: 0.25,
+                          shadowRadius: 6,
+                          minWidth: 145,
+                          backgroundColor: colors.surface,
+                          borderWidth: 1,
+                          borderColor: colors.border,
+                          overflow: 'hidden',
+                        }}
                       >
-                        {isDownloading ? (
-                          <ActivityIndicator size="small" color={colors.primary} style={{ marginRight: 10 }} />
-                        ) : (
-                          <Ionicons name="download-outline" size={18} color={colors.text} style={{ marginRight: 10 }} />
-                        )}
-                        <AppText style={{ color: colors.text, fontSize: 15, fontWeight: '500' }}>Download</AppText>
-                      </TouchableOpacity>
-                    ) : activeDropdown ? (
-                      <>
-                        <TouchableOpacity
-                          style={{ flexDirection: 'row', alignItems: 'center', padding: 12, paddingHorizontal: 16 }}
-                          onPress={() => {
-                            const targetAcc = activeDropdown;
-                            setActiveDropdown(null);
-                            navigation.navigate('AccountTransactions', { account: targetAcc });
-                          }}
-                        >
-                          <Ionicons name="eye-outline" size={18} color={colors.text} style={{ marginRight: 10 }} />
-                          <AppText style={{ color: colors.text, fontSize: 15, fontWeight: '500' }}>View</AppText>
-                        </TouchableOpacity>
+                        {activeDropdown === 'TOTAL_CARD' ? (
+                          <TouchableOpacity
+                            style={{ flexDirection: 'row', alignItems: 'center', padding: 12, paddingHorizontal: 16 }}
+                            onPress={handleDownloadAllAccountsPDF}
+                            disabled={isDownloading}
+                          >
+                            {isDownloading ? (
+                              <ActivityIndicator size="small" color={colors.primary} style={{ marginRight: 10 }} />
+                            ) : (
+                              <Ionicons name="download-outline" size={18} color={colors.text} style={{ marginRight: 10 }} />
+                            )}
+                            <AppText style={{ color: colors.text, fontSize: 15, fontWeight: '500' }}>Download</AppText>
+                          </TouchableOpacity>
+                        ) : activeDropdown ? (
+                          <>
+                            <TouchableOpacity
+                              style={{ flexDirection: 'row', alignItems: 'center', padding: 12, paddingHorizontal: 16 }}
+                              onPress={() => {
+                                const targetAcc = activeDropdown;
+                                setActiveDropdown(null);
+                                navigation.navigate('AccountTransactions', { account: targetAcc });
+                              }}
+                            >
+                              <Ionicons name="eye-outline" size={18} color={colors.text} style={{ marginRight: 10 }} />
+                              <AppText style={{ color: colors.text, fontSize: 15, fontWeight: '500' }}>View</AppText>
+                            </TouchableOpacity>
 
-                        <View style={{ height: 1, backgroundColor: colors.border }} />
+                            <View style={{ height: 1, backgroundColor: colors.border }} />
 
-                        <TouchableOpacity
-                          style={{ flexDirection: 'row', alignItems: 'center', padding: 12, paddingHorizontal: 16 }}
-                          onPress={() => {
-                            const targetAcc = activeDropdown;
-                            handleDownloadSingleAccountPDF(targetAcc);
-                          }}
-                          disabled={isDownloading}
-                        >
-                          {isDownloading ? (
-                            <ActivityIndicator size="small" color={colors.primary} style={{ marginRight: 10 }} />
-                          ) : (
-                            <Ionicons name="download-outline" size={18} color={colors.text} style={{ marginRight: 10 }} />
-                          )}
-                          <AppText style={{ color: colors.text, fontSize: 15, fontWeight: '500' }}>Download</AppText>
-                        </TouchableOpacity>
+                            <TouchableOpacity
+                              style={{ flexDirection: 'row', alignItems: 'center', padding: 12, paddingHorizontal: 16 }}
+                              onPress={() => {
+                                const targetAcc = activeDropdown;
+                                handleDownloadSingleAccountPDF(targetAcc);
+                              }}
+                              disabled={isDownloading}
+                            >
+                              {isDownloading ? (
+                                <ActivityIndicator size="small" color={colors.primary} style={{ marginRight: 10 }} />
+                              ) : (
+                                <Ionicons name="download-outline" size={18} color={colors.text} style={{ marginRight: 10 }} />
+                              )}
+                              <AppText style={{ color: colors.text, fontSize: 15, fontWeight: '500' }}>Download</AppText>
+                            </TouchableOpacity>
 
-                        <View style={{ height: 1, backgroundColor: colors.border }} />
+                            <View style={{ height: 1, backgroundColor: colors.border }} />
 
-                        <TouchableOpacity
-                          style={{ flexDirection: 'row', alignItems: 'center', padding: 12, paddingHorizontal: 16 }}
-                          onPress={() => {
-                            const targetAcc = activeDropdown;
-                            handleDeleteAccount(targetAcc);
-                          }}
-                        >
-                          <Ionicons name="trash-outline" size={18} color="#ff4444" style={{ marginRight: 10 }} />
-                          <AppText style={{ color: '#ff4444', fontSize: 15, fontWeight: '500' }}>Delete</AppText>
-                        </TouchableOpacity>
-                      </>
-                    ) : null}
+                            <TouchableOpacity
+                              style={{ flexDirection: 'row', alignItems: 'center', padding: 12, paddingHorizontal: 16 }}
+                              onPress={() => {
+                                const targetAcc = activeDropdown;
+                                handleDeleteAccount(targetAcc);
+                              }}
+                            >
+                              <Ionicons name="trash-outline" size={18} color="#ff4444" style={{ marginRight: 10 }} />
+                              <AppText style={{ color: '#ff4444', fontSize: 15, fontWeight: '500' }}>Delete</AppText>
+                            </TouchableOpacity>
+                          </>
+                        ) : null}
+                      </View>
+                    </TouchableWithoutFeedback>
                   </View>
                 </TouchableWithoutFeedback>
-              </View>
-            </TouchableWithoutFeedback>
-          </Modal>
-          <DraggableFlatList
-            data={accounts}
-            keyExtractor={item => item}
-            onDragEnd={handleDragEnd}
-            renderItem={renderAccountItem}
-            ListHeaderComponent={listHeader}
-            ListEmptyComponent={
-              <EmptyState
-                icon="business-outline"
-                title="No Accounts"
-                message="You don't have any accounts set up yet. Accounts are automatically created when you add your first transaction!"
+              </Modal>
+              <DraggableFlatList
+                data={accounts}
+                keyExtractor={item => item}
+                onDragEnd={handleDragEnd}
+                renderItem={renderAccountItem}
+                ListHeaderComponent={listHeader}
+                ListEmptyComponent={
+                  <EmptyState
+                    icon="business-outline"
+                    title="No Accounts"
+                    message="You don't have any accounts set up yet. Accounts are automatically created when you add your first transaction!"
+                  />
+                }
+                contentContainerStyle={{ padding: 20, paddingTop: 0, paddingBottom: 10 }}
+                activationDistance={20}
               />
-            }
-            contentContainerStyle={{ padding: 20, paddingTop: 0, paddingBottom: 10 }}
-            activationDistance={20}
-          />
             </View>
           )}
         </View>
@@ -1758,312 +1858,312 @@ export default function DashboardScreen({ navigation }: any) {
         <View style={[{ flex: 1 }, activeView !== 'income' && { display: 'none' }]}>
           {visitedViews.income && (
             <View style={{ flex: 1 }}>
-          <View style={[styles.incomeYearSelectorContainer, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
-            <ScrollView keyboardShouldPersistTaps="handled" horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.incomeYearScroll}>
-              {(['All', ...incomeYears] as (number | 'All')[]).map(year => (
-                <TouchableOpacity
-                  key={year}
-                  style={[
-                    styles.incomeYearChip,
-                    { backgroundColor: incomeSelectedYear === year ? colors.primary : colors.surface }
-                  ]}
-                  onPress={() => setIncomeSelectedYear(year)}
-                >
-                  <AppText style={[styles.incomeYearChipText, { color: incomeSelectedYear === year ? '#fff' : colors.text }]}>
-                    {year}
-                  </AppText>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          </View>
-
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.incomeScroll}>
-            <View style={styles.incomeHeader}>
-              <AppText style={[styles.incomeTitle, { color: colors.text }]}>
-                {incomeSelectedYear === 'All' ? 'Yearly Income' : 'Monthly Income'}
-              </AppText>
-              <AppText style={styles.incomeSubtitle} numberOfLines={1} adjustsFontSizeToFit>
-                {incomeSelectedYear === 'All' ? 'View your yearly income and expense overview.' : 'Track income vs expenses to see your balance.'}
-              </AppText>
-            </View>
-
-            {incomeSelectedYear === 'All' ? (
-              <>
-                <PremiumCardBackground color={colors.primary} style={styles.incomeYearlySummaryCard}>
-                  <View style={{ marginBottom: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <AppText style={{ fontSize: 16, color: '#FFF', fontWeight: 'bold' }}>
-                      Overall Overview
-                    </AppText>
-                    <TouchableOpacity onPress={() => setIsIncomeSummaryHidden(!isIncomeSummaryHidden)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                      <Ionicons name={isIncomeSummaryHidden ? 'eye-off-outline' : 'eye-outline'} size={20} color="rgba(255,255,255,0.7)" />
-                    </TouchableOpacity>
-                  </View>
-                  <View style={styles.incomeYearlyStatsRow}>
-                    <View style={styles.incomeYearlyStatColumn}>
-                      <AppText style={styles.incomeStatLabelWhite}>Gross Income</AppText>
-                      <AppText style={[styles.incomeStatValue, { color: incomeOverallTotals.gross === 0 ? '#FFF' : '#33B5E5' }]}>
-                        {isIncomeSummaryHidden ? '•••••' : `${incomeOverallTotals.gross === 0 ? '' : '+'}${currency}${String(formatAmount(incomeOverallTotals.gross)).padStart(5, '0')}`}
-                      </AppText>
-                    </View>
-                    <View style={styles.incomeYearlyStatColumn}>
-                      <AppText style={styles.incomeStatLabelWhite}>Deduction</AppText>
-                      <AppText style={[styles.incomeStatValue, { color: incomeOverallTotals.deduction === 0 ? '#FFF' : '#ffbb33' }]}>
-                        {isIncomeSummaryHidden ? '•••••' : `${incomeOverallTotals.deduction === 0 ? '' : '-'}${currency}${String(formatAmount(incomeOverallTotals.deduction)).padStart(5, '0')}`}
-                      </AppText>
-                    </View>
-                    <View style={styles.incomeYearlyStatColumn}>
-                      <AppText style={styles.incomeStatLabelWhite}>Net Income</AppText>
-                      <AppText style={[styles.incomeStatValue, { color: incomeOverallTotals.net === 0 ? '#FFF' : '#00C851' }]}>
-                        {isIncomeSummaryHidden ? '•••••' : `${incomeOverallTotals.net === 0 ? '' : '+'}${currency}${String(formatAmount(incomeOverallTotals.net)).padStart(5, '0')}`}
-                      </AppText>
-                    </View>
-                    <View style={styles.incomeYearlyStatColumn}>
-                      <AppText style={styles.incomeStatLabelWhite}>Total Expense</AppText>
-                      <AppText style={[styles.incomeStatValue, { color: incomeOverallTotals.expense === 0 ? '#FFF' : '#ff4444' }]}>
-                        {isIncomeSummaryHidden ? '•••••' : `${incomeOverallTotals.expense === 0 ? '' : '-'}${currency}${String(formatAmount(incomeOverallTotals.expense)).padStart(5, '0')}`}
-                      </AppText>
-                    </View>
-                    <View style={styles.incomeYearlyStatColumn}>
-                      <AppText style={styles.incomeStatLabelWhite}>Available Balance</AppText>
-                      <AppText style={[styles.incomeStatValue, { color: incomeOverallTotals.balance === 0 ? '#FFF' : (incomeOverallTotals.balance > 0 ? '#00C851' : '#ff4444') }]}>
-                        {isIncomeSummaryHidden ? '•••••' : `${incomeOverallTotals.balance === 0 ? '' : (incomeOverallTotals.balance > 0 ? '+' : '-')}${currency}${String(formatAmount(Math.abs(incomeOverallTotals.balance))).padStart(5, '0')}`}
-                      </AppText>
-                    </View>
-                  </View>
-                  {renderIncomeProgressBar(incomeOverallTotals.net, incomeOverallTotals.expense, incomeOverallTotals.balance)}
-                </PremiumCardBackground>
-
-                <View style={{ height: 2, backgroundColor: colors.accent, borderRadius: 1, marginBottom: 16 }} />
-
-                <View style={styles.incomeList}>
-                  {incomeAllYearsStats.map((stat) => (
+              <View style={[styles.incomeYearSelectorContainer, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+                <ScrollView keyboardShouldPersistTaps="handled" horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.incomeYearScroll}>
+                  {(['All', ...incomeYears] as (number | 'All')[]).map(year => (
                     <TouchableOpacity
-                      key={stat.year}
-                      onPress={() => setIncomeSelectedYear(stat.year)}
+                      key={year}
+                      style={[
+                        styles.incomeYearChip,
+                        { backgroundColor: incomeSelectedYear === year ? colors.primary : colors.surface }
+                      ]}
+                      onPress={() => setIncomeSelectedYear(year)}
                     >
-                      <PremiumCardBackground color={colors.primary} style={styles.incomeMonthCard}>
-                        <View style={styles.incomeCardHeader}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                            <AppText style={[styles.incomeMonthName, { color: '#FFF' }]}>{stat.year} Overview</AppText>
-                            <Ionicons name="chevron-forward" size={18} color="#FFF" style={{ marginLeft: 4 }} />
-                          </View>
-                          <TouchableOpacity onPress={() => toggleHiddenIncomeItem(`year-${stat.year}`)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                            <Ionicons name={(hiddenIncomeItems[`year-${stat.year}`] ?? !isAmountsVisible) ? 'eye-off-outline' : 'eye-outline'} size={20} color="rgba(255,255,255,0.7)" />
-                          </TouchableOpacity>
-                        </View>
-
-                        <View style={styles.incomeStatsRow}>
-                          <View style={styles.incomeStatColumn}>
-                            <AppText style={styles.incomeStatLabelWhite}>Gross Income</AppText>
-                            <AppText style={[styles.incomeStatValue, { color: stat.gross === 0 ? '#FFF' : '#33B5E5' }]}>
-                              {(hiddenIncomeItems[`year-${stat.year}`] ?? !isAmountsVisible) ? '•••••' : `${stat.gross === 0 ? '' : '+'}${currency}${String(formatAmount(stat.gross)).padStart(5, '0')}`}
-                            </AppText>
-                          </View>
-
-                          <View style={styles.incomeStatColumn}>
-                            <AppText style={styles.incomeStatLabelWhite}>Deduction</AppText>
-                            <AppText style={[styles.incomeStatValue, { color: stat.deduction === 0 ? '#FFF' : '#ffbb33' }]}>
-                              {(hiddenIncomeItems[`year-${stat.year}`] ?? !isAmountsVisible) ? '•••••' : `${stat.deduction === 0 ? '' : '-'}${currency}${String(formatAmount(stat.deduction)).padStart(5, '0')}`}
-                            </AppText>
-                          </View>
-
-                          <View style={styles.incomeStatColumn}>
-                            <AppText style={styles.incomeStatLabelWhite}>Net Income</AppText>
-                            <AppText style={[styles.incomeStatValue, { color: stat.net === 0 ? '#FFF' : '#00C851' }]}>
-                              {(hiddenIncomeItems[`year-${stat.year}`] ?? !isAmountsVisible) ? '•••••' : `${stat.net === 0 ? '' : '+'}${currency}${String(formatAmount(stat.net)).padStart(5, '0')}`}
-                            </AppText>
-                          </View>
-
-                          <View style={styles.incomeStatColumn}>
-                            <AppText style={styles.incomeStatLabelWhite}>Total Expense</AppText>
-                            <AppText style={[styles.incomeStatValue, { color: stat.expense === 0 ? '#FFF' : '#ff4444' }]}>
-                              {(hiddenIncomeItems[`year-${stat.year}`] ?? !isAmountsVisible) ? '•••••' : `${stat.expense === 0 ? '' : '-'}${currency}${String(formatAmount(stat.expense)).padStart(5, '0')}`}
-                            </AppText>
-                          </View>
-
-                          <View style={styles.incomeStatColumn}>
-                            <AppText style={styles.incomeStatLabelWhite}>Available Balance</AppText>
-                            <AppText
-                              style={[styles.incomeStatValue, { color: stat.balance === 0 ? '#FFF' : (stat.balance > 0 ? '#00C851' : '#ff4444') }]}
-                            >
-                              {(hiddenIncomeItems[`year-${stat.year}`] ?? !isAmountsVisible) ? '•••••' : `${stat.balance === 0 ? '' : (stat.balance > 0 ? '+' : '-')}${currency}${String(formatAmount(Math.abs(stat.balance))).padStart(5, '0')}`}
-                            </AppText>
-                          </View>
-                        </View>
-                        {renderIncomeProgressBar(stat.net, stat.expense, stat.balance)}
-                      </PremiumCardBackground>
+                      <AppText style={[styles.incomeYearChipText, { color: incomeSelectedYear === year ? '#fff' : colors.text }]}>
+                        {year}
+                      </AppText>
                     </TouchableOpacity>
                   ))}
-                </View>
-              </>
-            ) : (
-              <>
-                <PremiumCardBackground color={colors.primary} style={styles.incomeYearlySummaryCard}>
-                  <View style={{ marginBottom: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <AppText style={{ fontSize: 16, color: '#FFF', fontWeight: 'bold' }}>
-                      {incomeSelectedYear} Overview
-                    </AppText>
-                    <TouchableOpacity onPress={() => setIsIncomeSummaryHidden(!isIncomeSummaryHidden)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                      <Ionicons name={isIncomeSummaryHidden ? 'eye-off-outline' : 'eye-outline'} size={20} color="rgba(255,255,255,0.7)" />
-                    </TouchableOpacity>
-                  </View>
-                  <View style={styles.incomeYearlyStatsRow}>
-                    <View style={styles.incomeYearlyStatColumn}>
-                      <AppText style={styles.incomeStatLabelWhite}>Gross Income</AppText>
-                      <AppText style={[styles.incomeStatValue, { color: incomeYearlyTotals.gross === 0 ? '#FFF' : '#33B5E5' }]}>
-                        {isIncomeSummaryHidden ? '•••••' : `${incomeYearlyTotals.gross === 0 ? '' : '+'}${currency}${String(formatAmount(incomeYearlyTotals.gross)).padStart(5, '0')}`}
-                      </AppText>
-                    </View>
-                    <View style={styles.incomeYearlyStatColumn}>
-                      <AppText style={styles.incomeStatLabelWhite}>Deduction</AppText>
-                      <AppText style={[styles.incomeStatValue, { color: incomeYearlyTotals.deduction === 0 ? '#FFF' : '#ffbb33' }]}>
-                        {isIncomeSummaryHidden ? '•••••' : `${incomeYearlyTotals.deduction === 0 ? '' : '-'}${currency}${String(formatAmount(incomeYearlyTotals.deduction)).padStart(5, '0')}`}
-                      </AppText>
-                    </View>
-                    <View style={styles.incomeYearlyStatColumn}>
-                      <AppText style={styles.incomeStatLabelWhite}>Net Income</AppText>
-                      <AppText style={[styles.incomeStatValue, { color: incomeYearlyTotals.net === 0 ? '#FFF' : '#00C851' }]}>
-                        {isIncomeSummaryHidden ? '•••••' : `${incomeYearlyTotals.net === 0 ? '' : '+'}${currency}${String(formatAmount(incomeYearlyTotals.net)).padStart(5, '0')}`}
-                      </AppText>
-                    </View>
-                    <View style={styles.incomeYearlyStatColumn}>
-                      <AppText style={styles.incomeStatLabelWhite}>Total Expense</AppText>
-                      <AppText style={[styles.incomeStatValue, { color: incomeYearlyTotals.expense === 0 ? '#FFF' : '#ff4444' }]}>
-                        {isIncomeSummaryHidden ? '•••••' : `${incomeYearlyTotals.expense === 0 ? '' : '-'}${currency}${String(formatAmount(incomeYearlyTotals.expense)).padStart(5, '0')}`}
-                      </AppText>
-                    </View>
-                    <View style={styles.incomeYearlyStatColumn}>
-                      <AppText style={styles.incomeStatLabelWhite}>Available Balance</AppText>
-                      <AppText style={[styles.incomeStatValue, { color: incomeYearlyTotals.balance === 0 ? '#FFF' : (incomeYearlyTotals.balance > 0 ? '#00C851' : '#ff4444') }]}>
-                        {isIncomeSummaryHidden ? '•••••' : `${incomeYearlyTotals.balance === 0 ? '' : (incomeYearlyTotals.balance > 0 ? '+' : '-')}${currency}${String(formatAmount(Math.abs(incomeYearlyTotals.balance))).padStart(5, '0')}`}
-                      </AppText>
-                    </View>
-                  </View>
-                  {renderIncomeProgressBar(incomeYearlyTotals.net, incomeYearlyTotals.expense, incomeYearlyTotals.balance)}
-                </PremiumCardBackground>
-
-                <View style={{ height: 2, backgroundColor: colors.accent, borderRadius: 1, marginBottom: 16 }} />
-
-                <View style={styles.incomeList}>
-                  {incomeMonthlyStats.map((stat, index) => (
-                    <TouchableOpacity
-                      key={stat.monthIndex}
-                      onPress={() => handleOpenIncomeModal(stat.monthIndex, stat.monthName, stat.gross, stat.deduction)}
-                    >
-                      <PremiumCardBackground color={colors.primary} style={styles.incomeMonthCard}>
-                        <View style={styles.incomeCardHeader}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                            <AppText style={[styles.incomeMonthName, { color: '#FFF' }]}>{stat.monthName}</AppText>
-                          </View>
-                          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                            <Ionicons name="pencil" size={18} color="rgba(255,255,255,0.7)" style={{ marginRight: 12 }} />
-                            <TouchableOpacity onPress={() => toggleHiddenIncomeItem(`month-${stat.monthIndex}`)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                              <Ionicons name={(hiddenIncomeItems[`month-${stat.monthIndex}`] ?? !isAmountsVisible) ? 'eye-off-outline' : 'eye-outline'} size={20} color="rgba(255,255,255,0.7)" />
-                            </TouchableOpacity>
-                          </View>
-                        </View>
-
-                        <View style={styles.incomeStatsRow}>
-                          <View style={styles.incomeStatColumn}>
-                            <AppText style={styles.incomeStatLabelWhite}>Gross Income</AppText>
-                            <AppText style={[styles.incomeStatValue, { color: stat.gross === 0 ? '#FFF' : '#33B5E5' }]}>
-                              {(hiddenIncomeItems[`month-${stat.monthIndex}`] ?? !isAmountsVisible) ? '•••••' : `${stat.gross === 0 ? '' : '+'}${currency}${String(formatAmount(stat.gross)).padStart(5, '0')}`}
-                            </AppText>
-                          </View>
-
-                          <View style={styles.incomeStatColumn}>
-                            <AppText style={styles.incomeStatLabelWhite}>Deduction</AppText>
-                            <AppText style={[styles.incomeStatValue, { color: stat.deduction === 0 ? '#FFF' : '#ffbb33' }]}>
-                              {(hiddenIncomeItems[`month-${stat.monthIndex}`] ?? !isAmountsVisible) ? '•••••' : `${stat.deduction === 0 ? '' : '-'}${currency}${String(formatAmount(stat.deduction)).padStart(5, '0')}`}
-                            </AppText>
-                          </View>
-
-                          <View style={styles.incomeStatColumn}>
-                            <AppText style={styles.incomeStatLabelWhite}>Net Income</AppText>
-                            <AppText style={[styles.incomeStatValue, { color: stat.net === 0 ? '#FFF' : '#00C851' }]}>
-                              {(hiddenIncomeItems[`month-${stat.monthIndex}`] ?? !isAmountsVisible) ? '•••••' : `${stat.net === 0 ? '' : '+'}${currency}${String(formatAmount(stat.net)).padStart(5, '0')}`}
-                            </AppText>
-                          </View>
-
-                          <View style={styles.incomeStatColumn}>
-                            <AppText style={styles.incomeStatLabelWhite}>Expense</AppText>
-                            <AppText style={[styles.incomeStatValue, { color: stat.expense === 0 ? '#FFF' : '#ff4444' }]}>
-                              {(hiddenIncomeItems[`month-${stat.monthIndex}`] ?? !isAmountsVisible) ? '•••••' : `${stat.expense === 0 ? '' : '-'}${currency}${String(formatAmount(stat.expense)).padStart(5, '0')}`}
-                            </AppText>
-                          </View>
-
-                          <View style={styles.incomeStatColumn}>
-                            <AppText style={styles.incomeStatLabelWhite}>Available  Balance</AppText>
-                            <AppText
-                              style={[styles.incomeStatValue, { color: stat.balance === 0 ? '#FFF' : (stat.balance > 0 ? '#00C851' : '#ff4444') }]}
-                            >
-                              {(hiddenIncomeItems[`month-${stat.monthIndex}`] ?? !isAmountsVisible) ? '•••••' : `${stat.balance === 0 ? '' : (stat.balance > 0 ? '+' : '-')}${currency}${String(formatAmount(Math.abs(stat.balance))).padStart(5, '0')}`}
-                            </AppText>
-                          </View>
-                        </View>
-                        {renderIncomeProgressBar(stat.net, stat.expense, stat.balance)}
-                      </PremiumCardBackground>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </>
-            )}
-          </ScrollView>
-
-          <Modal visible={isIncomeModalVisible} transparent animationType="slide" onRequestClose={() => setIsIncomeModalVisible(false)}>
-            <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-              <View style={styles.incomeModalOverlay}>
-                <KeyboardAvoidingView
-                  style={[styles.incomeModalContent, { backgroundColor: colors.background, paddingBottom: Math.max(24, insets.bottom + 16) }]}
-                >
-                  <View style={styles.incomeModalHeader}>
-                    <AppText style={[styles.incomeModalTitle, { color: colors.text }]}>
-                      Income for {incomeSelectedMonth?.monthName} {incomeSelectedYear}
-                    </AppText>
-                    <TouchableOpacity onPress={() => setIsIncomeModalVisible(false)}>
-                      <Ionicons name="close" size={24} color={colors.text} />
-                    </TouchableOpacity>
-                  </View>
-
-                  <View style={styles.incomeInputWrapper}>
-                    <AppText style={[styles.incomeLabel, { color: colors.text }]}>Gross Income</AppText>
-                    <TextInput
-                      style={[styles.incomeInput, { backgroundColor: colors.surface, color: colors.text, borderColor: colors.border }]}
-                      placeholder="0.00"
-                      placeholderTextColor={colors.textMuted}
-                      keyboardType="numeric"
-                      value={grossIncomeInput}
-                      onChangeText={(text) => {
-                        setGrossIncomeInput(text);
-                        setIncomeError('');
-                      }}
-                      autoFocus
-                    />
-                  </View>
-
-                  <View style={styles.incomeInputWrapper}>
-                    <AppText style={[styles.incomeLabel, { color: colors.text }]}>Deduction</AppText>
-                    <TextInput
-                      style={[styles.incomeInput, { backgroundColor: colors.surface, color: colors.text, borderColor: colors.border }]}
-                      placeholder="0.00"
-                      placeholderTextColor={colors.textMuted}
-                      keyboardType="numeric"
-                      value={deductionInput}
-                      onChangeText={(text) => {
-                        setDeductionInput(text);
-                        setIncomeError('');
-                      }}
-                    />
-                    {incomeError ? <AppText style={styles.incomeErrorText}>{incomeError}</AppText> : null}
-                  </View>
-
-                  <TouchableOpacity style={[styles.incomeSaveButton, { backgroundColor: colors.primary }]} onPress={handleSaveIncome}>
-                    <AppText style={styles.incomeSaveButtonText}>Save Income</AppText>
-                  </TouchableOpacity>
-                </KeyboardAvoidingView>
+                </ScrollView>
               </View>
-            </TouchableWithoutFeedback>
-          </Modal>
+
+              <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.incomeScroll}>
+                <View style={styles.incomeHeader}>
+                  <AppText style={[styles.incomeTitle, { color: colors.text }]}>
+                    {incomeSelectedYear === 'All' ? 'Yearly Income' : 'Monthly Income'}
+                  </AppText>
+                  <AppText style={styles.incomeSubtitle} numberOfLines={1} adjustsFontSizeToFit>
+                    {incomeSelectedYear === 'All' ? 'View your yearly income and expense overview.' : 'Track income vs expenses to see your balance.'}
+                  </AppText>
+                </View>
+
+                {incomeSelectedYear === 'All' ? (
+                  <>
+                    <PremiumCardBackground color={colors.primary} style={styles.incomeYearlySummaryCard}>
+                      <View style={{ marginBottom: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <AppText style={{ fontSize: 16, color: '#FFF', fontWeight: 'bold' }}>
+                          Overall Overview
+                        </AppText>
+                        <TouchableOpacity onPress={() => setIsIncomeSummaryHidden(!isIncomeSummaryHidden)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                          <Ionicons name={isIncomeSummaryHidden ? 'eye-off-outline' : 'eye-outline'} size={20} color="rgba(255,255,255,0.7)" />
+                        </TouchableOpacity>
+                      </View>
+                      <View style={styles.incomeYearlyStatsRow}>
+                        <View style={styles.incomeYearlyStatColumn}>
+                          <AppText style={styles.incomeStatLabelWhite}>Gross Income</AppText>
+                          <AppText style={[styles.incomeStatValue, { color: incomeOverallTotals.gross === 0 ? '#FFF' : '#33B5E5' }]}>
+                            {isIncomeSummaryHidden ? '•••••' : `${incomeOverallTotals.gross === 0 ? '' : '+'}${currency}${String(formatAmount(incomeOverallTotals.gross)).padStart(5, '0')}`}
+                          </AppText>
+                        </View>
+                        <View style={styles.incomeYearlyStatColumn}>
+                          <AppText style={styles.incomeStatLabelWhite}>Deduction</AppText>
+                          <AppText style={[styles.incomeStatValue, { color: incomeOverallTotals.deduction === 0 ? '#FFF' : '#ffbb33' }]}>
+                            {isIncomeSummaryHidden ? '•••••' : `${incomeOverallTotals.deduction === 0 ? '' : '-'}${currency}${String(formatAmount(incomeOverallTotals.deduction)).padStart(5, '0')}`}
+                          </AppText>
+                        </View>
+                        <View style={styles.incomeYearlyStatColumn}>
+                          <AppText style={styles.incomeStatLabelWhite}>Net Income</AppText>
+                          <AppText style={[styles.incomeStatValue, { color: incomeOverallTotals.net === 0 ? '#FFF' : '#00C851' }]}>
+                            {isIncomeSummaryHidden ? '•••••' : `${incomeOverallTotals.net === 0 ? '' : '+'}${currency}${String(formatAmount(incomeOverallTotals.net)).padStart(5, '0')}`}
+                          </AppText>
+                        </View>
+                        <View style={styles.incomeYearlyStatColumn}>
+                          <AppText style={styles.incomeStatLabelWhite}>Total Expense</AppText>
+                          <AppText style={[styles.incomeStatValue, { color: incomeOverallTotals.expense === 0 ? '#FFF' : '#ff4444' }]}>
+                            {isIncomeSummaryHidden ? '•••••' : `${incomeOverallTotals.expense === 0 ? '' : '-'}${currency}${String(formatAmount(incomeOverallTotals.expense)).padStart(5, '0')}`}
+                          </AppText>
+                        </View>
+                        <View style={styles.incomeYearlyStatColumn}>
+                          <AppText style={styles.incomeStatLabelWhite}>Available Balance</AppText>
+                          <AppText style={[styles.incomeStatValue, { color: incomeOverallTotals.balance === 0 ? '#FFF' : (incomeOverallTotals.balance > 0 ? '#00C851' : '#ff4444') }]}>
+                            {isIncomeSummaryHidden ? '•••••' : `${incomeOverallTotals.balance === 0 ? '' : (incomeOverallTotals.balance > 0 ? '+' : '-')}${currency}${String(formatAmount(Math.abs(incomeOverallTotals.balance))).padStart(5, '0')}`}
+                          </AppText>
+                        </View>
+                      </View>
+                      {renderIncomeProgressBar(incomeOverallTotals.net, incomeOverallTotals.expense, incomeOverallTotals.balance)}
+                    </PremiumCardBackground>
+
+                    <View style={{ height: 2, backgroundColor: colors.accent, borderRadius: 1, marginBottom: 16 }} />
+
+                    <View style={styles.incomeList}>
+                      {incomeAllYearsStats.map((stat) => (
+                        <TouchableOpacity
+                          key={stat.year}
+                          onPress={() => setIncomeSelectedYear(stat.year)}
+                        >
+                          <PremiumCardBackground color={colors.primary} style={styles.incomeMonthCard}>
+                            <View style={styles.incomeCardHeader}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                <AppText style={[styles.incomeMonthName, { color: '#FFF' }]}>{stat.year} Overview</AppText>
+                                <Ionicons name="chevron-forward" size={18} color="#FFF" style={{ marginLeft: 4 }} />
+                              </View>
+                              <TouchableOpacity onPress={() => toggleHiddenIncomeItem(`year-${stat.year}`)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                                <Ionicons name={(hiddenIncomeItems[`year-${stat.year}`] ?? !isAmountsVisible) ? 'eye-off-outline' : 'eye-outline'} size={20} color="rgba(255,255,255,0.7)" />
+                              </TouchableOpacity>
+                            </View>
+
+                            <View style={styles.incomeStatsRow}>
+                              <View style={styles.incomeStatColumn}>
+                                <AppText style={styles.incomeStatLabelWhite}>Gross Income</AppText>
+                                <AppText style={[styles.incomeStatValue, { color: stat.gross === 0 ? '#FFF' : '#33B5E5' }]}>
+                                  {(hiddenIncomeItems[`year-${stat.year}`] ?? !isAmountsVisible) ? '•••••' : `${stat.gross === 0 ? '' : '+'}${currency}${String(formatAmount(stat.gross)).padStart(5, '0')}`}
+                                </AppText>
+                              </View>
+
+                              <View style={styles.incomeStatColumn}>
+                                <AppText style={styles.incomeStatLabelWhite}>Deduction</AppText>
+                                <AppText style={[styles.incomeStatValue, { color: stat.deduction === 0 ? '#FFF' : '#ffbb33' }]}>
+                                  {(hiddenIncomeItems[`year-${stat.year}`] ?? !isAmountsVisible) ? '•••••' : `${stat.deduction === 0 ? '' : '-'}${currency}${String(formatAmount(stat.deduction)).padStart(5, '0')}`}
+                                </AppText>
+                              </View>
+
+                              <View style={styles.incomeStatColumn}>
+                                <AppText style={styles.incomeStatLabelWhite}>Net Income</AppText>
+                                <AppText style={[styles.incomeStatValue, { color: stat.net === 0 ? '#FFF' : '#00C851' }]}>
+                                  {(hiddenIncomeItems[`year-${stat.year}`] ?? !isAmountsVisible) ? '•••••' : `${stat.net === 0 ? '' : '+'}${currency}${String(formatAmount(stat.net)).padStart(5, '0')}`}
+                                </AppText>
+                              </View>
+
+                              <View style={styles.incomeStatColumn}>
+                                <AppText style={styles.incomeStatLabelWhite}>Total Expense</AppText>
+                                <AppText style={[styles.incomeStatValue, { color: stat.expense === 0 ? '#FFF' : '#ff4444' }]}>
+                                  {(hiddenIncomeItems[`year-${stat.year}`] ?? !isAmountsVisible) ? '•••••' : `${stat.expense === 0 ? '' : '-'}${currency}${String(formatAmount(stat.expense)).padStart(5, '0')}`}
+                                </AppText>
+                              </View>
+
+                              <View style={styles.incomeStatColumn}>
+                                <AppText style={styles.incomeStatLabelWhite}>Available Balance</AppText>
+                                <AppText
+                                  style={[styles.incomeStatValue, { color: stat.balance === 0 ? '#FFF' : (stat.balance > 0 ? '#00C851' : '#ff4444') }]}
+                                >
+                                  {(hiddenIncomeItems[`year-${stat.year}`] ?? !isAmountsVisible) ? '•••••' : `${stat.balance === 0 ? '' : (stat.balance > 0 ? '+' : '-')}${currency}${String(formatAmount(Math.abs(stat.balance))).padStart(5, '0')}`}
+                                </AppText>
+                              </View>
+                            </View>
+                            {renderIncomeProgressBar(stat.net, stat.expense, stat.balance)}
+                          </PremiumCardBackground>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </>
+                ) : (
+                  <>
+                    <PremiumCardBackground color={colors.primary} style={styles.incomeYearlySummaryCard}>
+                      <View style={{ marginBottom: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <AppText style={{ fontSize: 16, color: '#FFF', fontWeight: 'bold' }}>
+                          {incomeSelectedYear} Overview
+                        </AppText>
+                        <TouchableOpacity onPress={() => setIsIncomeSummaryHidden(!isIncomeSummaryHidden)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                          <Ionicons name={isIncomeSummaryHidden ? 'eye-off-outline' : 'eye-outline'} size={20} color="rgba(255,255,255,0.7)" />
+                        </TouchableOpacity>
+                      </View>
+                      <View style={styles.incomeYearlyStatsRow}>
+                        <View style={styles.incomeYearlyStatColumn}>
+                          <AppText style={styles.incomeStatLabelWhite}>Gross Income</AppText>
+                          <AppText style={[styles.incomeStatValue, { color: incomeYearlyTotals.gross === 0 ? '#FFF' : '#33B5E5' }]}>
+                            {isIncomeSummaryHidden ? '•••••' : `${incomeYearlyTotals.gross === 0 ? '' : '+'}${currency}${String(formatAmount(incomeYearlyTotals.gross)).padStart(5, '0')}`}
+                          </AppText>
+                        </View>
+                        <View style={styles.incomeYearlyStatColumn}>
+                          <AppText style={styles.incomeStatLabelWhite}>Deduction</AppText>
+                          <AppText style={[styles.incomeStatValue, { color: incomeYearlyTotals.deduction === 0 ? '#FFF' : '#ffbb33' }]}>
+                            {isIncomeSummaryHidden ? '•••••' : `${incomeYearlyTotals.deduction === 0 ? '' : '-'}${currency}${String(formatAmount(incomeYearlyTotals.deduction)).padStart(5, '0')}`}
+                          </AppText>
+                        </View>
+                        <View style={styles.incomeYearlyStatColumn}>
+                          <AppText style={styles.incomeStatLabelWhite}>Net Income</AppText>
+                          <AppText style={[styles.incomeStatValue, { color: incomeYearlyTotals.net === 0 ? '#FFF' : '#00C851' }]}>
+                            {isIncomeSummaryHidden ? '•••••' : `${incomeYearlyTotals.net === 0 ? '' : '+'}${currency}${String(formatAmount(incomeYearlyTotals.net)).padStart(5, '0')}`}
+                          </AppText>
+                        </View>
+                        <View style={styles.incomeYearlyStatColumn}>
+                          <AppText style={styles.incomeStatLabelWhite}>Total Expense</AppText>
+                          <AppText style={[styles.incomeStatValue, { color: incomeYearlyTotals.expense === 0 ? '#FFF' : '#ff4444' }]}>
+                            {isIncomeSummaryHidden ? '•••••' : `${incomeYearlyTotals.expense === 0 ? '' : '-'}${currency}${String(formatAmount(incomeYearlyTotals.expense)).padStart(5, '0')}`}
+                          </AppText>
+                        </View>
+                        <View style={styles.incomeYearlyStatColumn}>
+                          <AppText style={styles.incomeStatLabelWhite}>Available Balance</AppText>
+                          <AppText style={[styles.incomeStatValue, { color: incomeYearlyTotals.balance === 0 ? '#FFF' : (incomeYearlyTotals.balance > 0 ? '#00C851' : '#ff4444') }]}>
+                            {isIncomeSummaryHidden ? '•••••' : `${incomeYearlyTotals.balance === 0 ? '' : (incomeYearlyTotals.balance > 0 ? '+' : '-')}${currency}${String(formatAmount(Math.abs(incomeYearlyTotals.balance))).padStart(5, '0')}`}
+                          </AppText>
+                        </View>
+                      </View>
+                      {renderIncomeProgressBar(incomeYearlyTotals.net, incomeYearlyTotals.expense, incomeYearlyTotals.balance)}
+                    </PremiumCardBackground>
+
+                    <View style={{ height: 2, backgroundColor: colors.accent, borderRadius: 1, marginBottom: 16 }} />
+
+                    <View style={styles.incomeList}>
+                      {incomeMonthlyStats.map((stat, index) => (
+                        <TouchableOpacity
+                          key={stat.monthIndex}
+                          onPress={() => handleOpenIncomeModal(stat.monthIndex, stat.monthName, stat.gross, stat.deduction)}
+                        >
+                          <PremiumCardBackground color={colors.primary} style={styles.incomeMonthCard}>
+                            <View style={styles.incomeCardHeader}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                <AppText style={[styles.incomeMonthName, { color: '#FFF' }]}>{stat.monthName}</AppText>
+                              </View>
+                              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                <Ionicons name="pencil" size={18} color="rgba(255,255,255,0.7)" style={{ marginRight: 12 }} />
+                                <TouchableOpacity onPress={() => toggleHiddenIncomeItem(`month-${stat.monthIndex}`)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                                  <Ionicons name={(hiddenIncomeItems[`month-${stat.monthIndex}`] ?? !isAmountsVisible) ? 'eye-off-outline' : 'eye-outline'} size={20} color="rgba(255,255,255,0.7)" />
+                                </TouchableOpacity>
+                              </View>
+                            </View>
+
+                            <View style={styles.incomeStatsRow}>
+                              <View style={styles.incomeStatColumn}>
+                                <AppText style={styles.incomeStatLabelWhite}>Gross Income</AppText>
+                                <AppText style={[styles.incomeStatValue, { color: stat.gross === 0 ? '#FFF' : '#33B5E5' }]}>
+                                  {(hiddenIncomeItems[`month-${stat.monthIndex}`] ?? !isAmountsVisible) ? '•••••' : `${stat.gross === 0 ? '' : '+'}${currency}${String(formatAmount(stat.gross)).padStart(5, '0')}`}
+                                </AppText>
+                              </View>
+
+                              <View style={styles.incomeStatColumn}>
+                                <AppText style={styles.incomeStatLabelWhite}>Deduction</AppText>
+                                <AppText style={[styles.incomeStatValue, { color: stat.deduction === 0 ? '#FFF' : '#ffbb33' }]}>
+                                  {(hiddenIncomeItems[`month-${stat.monthIndex}`] ?? !isAmountsVisible) ? '•••••' : `${stat.deduction === 0 ? '' : '-'}${currency}${String(formatAmount(stat.deduction)).padStart(5, '0')}`}
+                                </AppText>
+                              </View>
+
+                              <View style={styles.incomeStatColumn}>
+                                <AppText style={styles.incomeStatLabelWhite}>Net Income</AppText>
+                                <AppText style={[styles.incomeStatValue, { color: stat.net === 0 ? '#FFF' : '#00C851' }]}>
+                                  {(hiddenIncomeItems[`month-${stat.monthIndex}`] ?? !isAmountsVisible) ? '•••••' : `${stat.net === 0 ? '' : '+'}${currency}${String(formatAmount(stat.net)).padStart(5, '0')}`}
+                                </AppText>
+                              </View>
+
+                              <View style={styles.incomeStatColumn}>
+                                <AppText style={styles.incomeStatLabelWhite}>Expense</AppText>
+                                <AppText style={[styles.incomeStatValue, { color: stat.expense === 0 ? '#FFF' : '#ff4444' }]}>
+                                  {(hiddenIncomeItems[`month-${stat.monthIndex}`] ?? !isAmountsVisible) ? '•••••' : `${stat.expense === 0 ? '' : '-'}${currency}${String(formatAmount(stat.expense)).padStart(5, '0')}`}
+                                </AppText>
+                              </View>
+
+                              <View style={styles.incomeStatColumn}>
+                                <AppText style={styles.incomeStatLabelWhite}>Available  Balance</AppText>
+                                <AppText
+                                  style={[styles.incomeStatValue, { color: stat.balance === 0 ? '#FFF' : (stat.balance > 0 ? '#00C851' : '#ff4444') }]}
+                                >
+                                  {(hiddenIncomeItems[`month-${stat.monthIndex}`] ?? !isAmountsVisible) ? '•••••' : `${stat.balance === 0 ? '' : (stat.balance > 0 ? '+' : '-')}${currency}${String(formatAmount(Math.abs(stat.balance))).padStart(5, '0')}`}
+                                </AppText>
+                              </View>
+                            </View>
+                            {renderIncomeProgressBar(stat.net, stat.expense, stat.balance)}
+                          </PremiumCardBackground>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </>
+                )}
+              </ScrollView>
+
+              <Modal visible={isIncomeModalVisible} transparent animationType="slide" onRequestClose={() => setIsIncomeModalVisible(false)}>
+                <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+                  <View style={styles.incomeModalOverlay}>
+                    <KeyboardAvoidingView
+                      style={[styles.incomeModalContent, { backgroundColor: colors.background, paddingBottom: Math.max(24, insets.bottom + 16) }]}
+                    >
+                      <View style={styles.incomeModalHeader}>
+                        <AppText style={[styles.incomeModalTitle, { color: colors.text }]}>
+                          Income for {incomeSelectedMonth?.monthName} {incomeSelectedYear}
+                        </AppText>
+                        <TouchableOpacity onPress={() => setIsIncomeModalVisible(false)}>
+                          <Ionicons name="close" size={24} color={colors.text} />
+                        </TouchableOpacity>
+                      </View>
+
+                      <View style={styles.incomeInputWrapper}>
+                        <AppText style={[styles.incomeLabel, { color: colors.text }]}>Gross Income</AppText>
+                        <TextInput
+                          style={[styles.incomeInput, { backgroundColor: colors.surface, color: colors.text, borderColor: colors.border }]}
+                          placeholder="0.00"
+                          placeholderTextColor={colors.textMuted}
+                          keyboardType="numeric"
+                          value={grossIncomeInput}
+                          onChangeText={(text) => {
+                            setGrossIncomeInput(text);
+                            setIncomeError('');
+                          }}
+                          autoFocus
+                        />
+                      </View>
+
+                      <View style={styles.incomeInputWrapper}>
+                        <AppText style={[styles.incomeLabel, { color: colors.text }]}>Deduction</AppText>
+                        <TextInput
+                          style={[styles.incomeInput, { backgroundColor: colors.surface, color: colors.text, borderColor: colors.border }]}
+                          placeholder="0.00"
+                          placeholderTextColor={colors.textMuted}
+                          keyboardType="numeric"
+                          value={deductionInput}
+                          onChangeText={(text) => {
+                            setDeductionInput(text);
+                            setIncomeError('');
+                          }}
+                        />
+                        {incomeError ? <AppText style={styles.incomeErrorText}>{incomeError}</AppText> : null}
+                      </View>
+
+                      <TouchableOpacity style={[styles.incomeSaveButton, { backgroundColor: colors.primary }]} onPress={handleSaveIncome}>
+                        <AppText style={styles.incomeSaveButtonText}>Save Income</AppText>
+                      </TouchableOpacity>
+                    </KeyboardAvoidingView>
+                  </View>
+                </TouchableWithoutFeedback>
+              </Modal>
             </View>
           )}
         </View>
@@ -2072,66 +2172,66 @@ export default function DashboardScreen({ navigation }: any) {
         <View style={[{ flex: 1 }, activeView !== 'expenses' && { display: 'none' }]}>
           {visitedViews.expenses && (
             <View style={{ flex: 1 }}>
-            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingTop: 0 }}>
-              {renderExpensesDashboardCards()}
-            </ScrollView>
+              <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingTop: 0 }}>
+                {renderExpensesDashboardCards()}
+              </ScrollView>
 
-            {toastMessage && (
-              <Animated.View style={{
-                position: 'absolute',
-                bottom: 50,
-                alignSelf: 'center',
-                backgroundColor: 'rgba(0,0,0,0.7)',
-                paddingHorizontal: 16,
-                paddingVertical: 10,
-                borderRadius: 20,
-                opacity: toastOpacity,
-                zIndex: 9999,
-              }}>
-                <AppText style={{ color: 'white', fontSize: 14 }}>{toastMessage}</AppText>
-              </Animated.View>
-            )}
+              {toastMessage && (
+                <Animated.View style={{
+                  position: 'absolute',
+                  bottom: 50,
+                  alignSelf: 'center',
+                  backgroundColor: 'rgba(0,0,0,0.7)',
+                  paddingHorizontal: 16,
+                  paddingVertical: 10,
+                  borderRadius: 20,
+                  opacity: toastOpacity,
+                  zIndex: 9999,
+                }}>
+                  <AppText style={{ color: 'white', fontSize: 14 }}>{toastMessage}</AppText>
+                </Animated.View>
+              )}
 
-            <DayExpensesModal
-              visible={isDayModalVisible}
-              onClose={() => setIsDayModalVisible(false)}
-              selectedDate={selectedDayDate}
-              isHidden={isMonthlyCalendarHidden}
-            />
+              <DayExpensesModal
+                visible={isDayModalVisible}
+                onClose={() => setIsDayModalVisible(false)}
+                selectedDate={selectedDayDate}
+                isHidden={isMonthlyCalendarHidden}
+              />
 
-            <MonthExpensesModal
-              visible={isMonthModalVisible}
-              onClose={() => setIsMonthModalVisible(false)}
-              selectedMonth={selectedMonthForModal}
-              selectedYear={selectedYear}
-              isHidden={isYearlyCalendarHidden}
-            />
+              <MonthExpensesModal
+                visible={isMonthModalVisible}
+                onClose={() => setIsMonthModalVisible(false)}
+                selectedMonth={selectedMonthForModal}
+                selectedYear={selectedYear}
+                isHidden={isYearlyCalendarHidden}
+              />
 
-            <SingleFilterModal
-              visible={isMonthFilterVisible}
-              onClose={() => setIsMonthFilterVisible(false)}
-              availableYears={availableYears}
-              availableMonths={availableMonths}
-              selectedYear={selectedYear}
-              setSelectedYear={setSelectedYear}
-              selectedMonth={selectedMonth}
-              setSelectedMonth={setSelectedMonth}
-              onClearAll={() => {
-                setSelectedMonth(currentMonthIndex);
-                setSelectedYear(currentYearVal);
-              }}
-            />
+              <SingleFilterModal
+                visible={isMonthFilterVisible}
+                onClose={() => setIsMonthFilterVisible(false)}
+                availableYears={availableYears}
+                availableMonths={availableMonths}
+                selectedYear={selectedYear}
+                setSelectedYear={setSelectedYear}
+                selectedMonth={selectedMonth}
+                setSelectedMonth={setSelectedMonth}
+                onClearAll={() => {
+                  setSelectedMonth(currentMonthIndex);
+                  setSelectedYear(currentYearVal);
+                }}
+              />
 
-            <SingleFilterModal
-              visible={isYearFilterVisible}
-              onClose={() => setIsYearFilterVisible(false)}
-              availableYears={availableYears}
-              selectedYear={selectedYear}
-              setSelectedYear={setSelectedYear}
-              onClearAll={() => {
-                setSelectedYear(currentYearVal);
-              }}
-            />
+              <SingleFilterModal
+                visible={isYearFilterVisible}
+                onClose={() => setIsYearFilterVisible(false)}
+                availableYears={availableYears}
+                selectedYear={selectedYear}
+                setSelectedYear={setSelectedYear}
+                onClearAll={() => {
+                  setSelectedYear(currentYearVal);
+                }}
+              />
             </View>
           )}
         </View>
