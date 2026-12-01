@@ -34,7 +34,7 @@ const INCOME_MONTHS = [
 ];
 
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const WEEK_DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAY_NAMES_BY_GET_DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 const formatCompact = (num: number) => {
   if (num >= 1000000) return (num / 1000000).toFixed(2) + 'M';
@@ -959,10 +959,7 @@ export default function DashboardScreen({ navigation }: any) {
 
   const [selectedMonth, setSelectedMonth] = useState<number>(currentMonthIndex);
   const [selectedYear, setSelectedYear] = useState<number>(currentYearVal);
-  const [selectedWeekStart, setSelectedWeekStart] = useState<Date>(() => {
-    const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
-  });
+  const [weekOffset, setWeekOffset] = useState<number>(0);
 
   const [isMonthFilterVisible, setIsMonthFilterVisible] = useState(false);
   const [isYearFilterVisible, setIsYearFilterVisible] = useState(false);
@@ -1132,6 +1129,12 @@ export default function DashboardScreen({ navigation }: any) {
     return expensesMap;
   }, [expenses, selectedYear]);
 
+  const selectedWeekStart = useMemo(() => {
+    const now = new Date();
+    const daysSinceMonday = (now.getDay() + 6) % 7;
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysSinceMonday + weekOffset * 7);
+  }, [weekOffset]);
+
   const weeklyData = useMemo(() => {
     const start = new Date(
       selectedWeekStart.getFullYear(),
@@ -1155,10 +1158,13 @@ export default function DashboardScreen({ navigation }: any) {
       }
     });
 
-    return totals.map((amount, index) => ({
-      label: WEEK_DAY_LABELS[index],
-      amount,
-    }));
+    return totals.map((amount, index) => {
+      const dayDate = new Date(start.getFullYear(), start.getMonth(), start.getDate() + index);
+      return {
+        label: DAY_NAMES_BY_GET_DAY[dayDate.getDay()],
+        amount,
+      };
+    });
   }, [expenses, selectedWeekStart]);
 
   const maxWeeklyExpense = Math.max(...weeklyData.map(d => d.amount), 1);
@@ -1720,11 +1726,11 @@ export default function DashboardScreen({ navigation }: any) {
   };
 
   const handlePrevWeek = () => {
-    setSelectedWeekStart(prev => new Date(prev.getFullYear(), prev.getMonth(), prev.getDate() - 7));
+    setWeekOffset(prev => prev - 1);
   };
 
   const handleNextWeek = () => {
-    setSelectedWeekStart(prev => new Date(prev.getFullYear(), prev.getMonth(), prev.getDate() + 7));
+    setWeekOffset(prev => prev + 1);
   };
 
   const handlePrevYear = () => {
