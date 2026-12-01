@@ -1158,11 +1158,16 @@ export default function DashboardScreen({ navigation }: any) {
       }
     });
 
+    const now = new Date();
+    const todayDateOnlyMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+
     return totals.map((amount, index) => {
       const dayDate = new Date(start.getFullYear(), start.getMonth(), start.getDate() + index);
+      const isFutureDay = dayDate.getTime() > todayDateOnlyMs;
       return {
         label: DAY_NAMES_BY_GET_DAY[dayDate.getDay()],
         amount,
+        isLocked: isFutureDay && amount === 0,
       };
     });
   }, [expenses, selectedWeekStart]);
@@ -1442,7 +1447,7 @@ export default function DashboardScreen({ navigation }: any) {
     onFlip,
   }: {
     title: string;
-    items: { label: string | number; amount: number }[];
+    items: { label: string | number; amount: number; isLocked?: boolean }[];
     yAxisMax: number;
     budgetLimit?: number;
     isHidden: boolean;
@@ -1522,12 +1527,54 @@ export default function DashboardScreen({ navigation }: any) {
             return (
               <View key={index} style={[{ alignItems: 'center', height: '100%', justifyContent: 'flex-end' }, barItemStyle]}>
                 <View style={{ flex: 1, justifyContent: 'flex-end', width: '100%', paddingBottom: 4 }}>
-                  {!isHidden && item.amount > 0 && (
-                    <AppText style={{ fontSize: amountFontSize, color: '#FFF', opacity: 0.8, marginBottom: 4, textAlign: 'center' }} numberOfLines={1} adjustsFontSizeToFit>
-                      {`${currency}${formatCompact(item.amount)}`}
-                    </AppText>
+                  {item.isLocked ? (
+                    <View
+                      style={{
+                        width: '100%',
+                        height: '100%',
+                        borderRadius: 6,
+                        backgroundColor: 'rgba(255,255,255,0.06)',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        position: 'relative',
+                      }}
+                    >
+                      <View
+                        style={{
+                          width: 24,
+                          height: 24,
+                          borderRadius: 12,
+                          backgroundColor: 'rgba(255,255,255,0.14)',
+                          borderWidth: 1,
+                          borderColor: 'rgba(255,255,255,0.22)',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <Ionicons name="lock-closed-outline" size={12} color="rgba(255,255,255,0.75)" />
+                      </View>
+                      <View
+                        style={{
+                          position: 'absolute',
+                          bottom: 0,
+                          left: 0,
+                          right: 0,
+                          height: 4,
+                          borderRadius: 4,
+                          backgroundColor: 'rgba(255,255,255,0.2)',
+                        }}
+                      />
+                    </View>
+                  ) : (
+                    <>
+                      {!isHidden && item.amount > 0 && (
+                        <AppText style={{ fontSize: amountFontSize, color: '#FFF', opacity: 0.8, marginBottom: 4, textAlign: 'center' }} numberOfLines={1} adjustsFontSizeToFit>
+                          {`${currency}${formatCompact(item.amount)}`}
+                        </AppText>
+                      )}
+                      <View style={{ width: '100%', height: isHidden ? 0 : `${heightPercentage}%`, backgroundColor: barColor, borderRadius: 4, minHeight: 4 }} />
+                    </>
                   )}
-                  <View style={{ width: '100%', height: isHidden ? 0 : `${heightPercentage}%`, backgroundColor: barColor, borderRadius: 4, minHeight: 4 }} />
                 </View>
                 <AppText style={{ fontSize: labelFontSize, color: '#FFF', opacity: 0.8, height: 16 }} numberOfLines={1} adjustsFontSizeToFit>
                   {item.label}
