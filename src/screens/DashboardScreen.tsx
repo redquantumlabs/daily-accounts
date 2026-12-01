@@ -1168,6 +1168,7 @@ export default function DashboardScreen({ navigation }: any) {
         label: DAY_NAMES_BY_GET_DAY[dayDate.getDay()],
         amount,
         isLocked: isFutureDay && amount === 0,
+        emptyLabel: !isFutureDay && amount === 0 ? '0' : undefined,
       };
     });
   }, [expenses, selectedWeekStart]);
@@ -1448,7 +1449,7 @@ export default function DashboardScreen({ navigation }: any) {
     onFlip,
   }: {
     title: string;
-    items: { label: string | number; amount: number; isLocked?: boolean }[];
+    items: { label: string | number; amount: number; isLocked?: boolean; emptyLabel?: string }[];
     yAxisMax: number;
     budgetLimit?: number;
     isHidden: boolean;
@@ -1529,7 +1530,7 @@ export default function DashboardScreen({ navigation }: any) {
             return (
               <View key={index} style={[{ alignItems: 'center', height: '100%', justifyContent: 'flex-end' }, barItemStyle]}>
                 <View style={{ flex: 1, justifyContent: 'flex-end', width: '100%', paddingBottom: 4 }}>
-                  {item.isLocked ? (
+                  {item.isLocked || item.emptyLabel ? (
                     <View
                       style={{
                         width: '100%',
@@ -1553,7 +1554,22 @@ export default function DashboardScreen({ navigation }: any) {
                           justifyContent: 'center',
                         }}
                       >
-                        <Ionicons name="lock-closed-outline" size={Math.max(9, Math.round(lockBadgeSize * 0.5))} color="rgba(255,255,255,0.75)" />
+                        {item.isLocked ? (
+                          <Ionicons name="lock-closed-outline" size={Math.max(9, Math.round(lockBadgeSize * 0.5))} color="rgba(255,255,255,0.75)" />
+                        ) : (
+                          <AppText
+                            style={{
+                              fontSize: Math.max(9, Math.round(lockBadgeSize * 0.45)),
+                              fontWeight: '700',
+                              color: 'rgba(255,255,255,0.75)',
+                              textAlign: 'center',
+                            }}
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                          >
+                            {isHidden ? '•' : item.emptyLabel}
+                          </AppText>
+                        )}
                       </View>
                       <View
                         style={{
