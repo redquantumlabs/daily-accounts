@@ -50,6 +50,11 @@ export interface PaymentMode {
   color: string;
 }
 
+export interface BudgetValues {
+  monthly: number;
+  yearly: number;
+}
+
 interface ExpenseContextType {
   expenses: Expense[];
   scheduledExpenses: ScheduledExpense[];
@@ -58,6 +63,8 @@ interface ExpenseContextType {
   currency: string;
   monthlyBudget: number;
   yearlyBudget: number;
+  budgetsByYear: Record<string, BudgetValues>;
+  getBudgetForYear: (year: number) => BudgetValues;
   showMonthlyBudget: boolean;
   showYearlyBudget: boolean;
   showYearCard: boolean;
@@ -99,7 +106,7 @@ interface ExpenseContextType {
   bulkImport: (newExpenses: Expense[], newCategories: Category[], newPaymentModes: PaymentMode[]) => Promise<void>;
 
   updateCurrency: (newCurrency: string) => Promise<void>;
-  updateBudgets: (monthly: number, yearly: number) => Promise<void>;
+  updateBudgets: (monthly: number, yearly: number, year?: number) => Promise<void>;
   toggleShowMonthlyBudget: (val: boolean) => Promise<void>;
   isAmountsVisible: boolean;
   toggleAmountsVisibility: (val: boolean) => Promise<void>;
@@ -144,6 +151,8 @@ const ExpenseContext = createContext<ExpenseContextType>({
   currency: '$',
   monthlyBudget: 0,
   yearlyBudget: 0,
+  budgetsByYear: {},
+  getBudgetForYear: () => ({ monthly: 0, yearly: 0 }),
   showMonthlyBudget: true,
   showYearlyBudget: true,
   showYearCard: true,
@@ -250,6 +259,7 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [currency, setCurrency] = useState('$');
   const [monthlyBudget, setMonthlyBudget] = useState(0);
   const [yearlyBudget, setYearlyBudget] = useState(0);
+  const [budgetsByYear, setBudgetsByYear] = useState<Record<string, BudgetValues>>({});
   const [showMonthlyBudget, setShowMonthlyBudget] = useState(true);
   const [showYearlyBudget, setShowYearlyBudget] = useState(true);
   const [showYearCard, setShowYearCard] = useState(true);
@@ -350,11 +360,17 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const storedBudgets = data[budgetStorageKey];
       if (storedBudgets) {
         const parsed = JSON.parse(storedBudgets);
-        if (parsed.monthly) setMonthlyBudget(parsed.monthly);
-        if (parsed.yearly) setYearlyBudget(parsed.yearly);
+        setMonthlyBudget(typeof parsed.monthly === 'number' ? parsed.monthly : 0);
+        setYearlyBudget(typeof parsed.yearly === 'number' ? parsed.yearly : 0);
+        if (parsed.byYear && typeof parsed.byYear === 'object') {
+          setBudgetsByYear(parsed.byYear);
+        } else {
+          setBudgetsByYear({});
+        }
       } else {
         setMonthlyBudget(0);
         setYearlyBudget(0);
+        setBudgetsByYear({});
       }
 
       const storedShowMonthly = data[showMonthlyBudgetStorageKey];
@@ -1003,10 +1019,41 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
     await AsyncStorage.setItem(currencyStorageKey, newCurrency);
   };
 
-  const updateBudgets = async (monthly: number, yearly: number) => {
-    setMonthlyBudget(roundAmount(monthly));
-    setYearlyBudget(roundAmount(yearly));
-    await AsyncStorage.setItem(budgetStorageKey, JSON.stringify({ monthly: roundAmount(monthly), yearly: roundAmount(yearly) }));
+  const getBudgetForYear = useCallback(
+    (year: number): BudgetValues => {
+      const entry = budgetsByYear[String(year)];
+      if (entry) {
+        return {
+          monthly: typeof entry.monthly === 'number' ? entry.monthly : 0,
+          yearly: typeof entry.yearly === 'number' ? entry.yearly : 0,
+        };
+      }
+      return { monthly: monthlyBudget, yearly: yearlyBudget };
+    },
+    [budgetsByYear, monthlyBudget, yearlyBudget]
+  );
+
+  const updateBudgets = async (monthly: number, yearly: number, year?: number) => {
+    const roundedMonthly = roundAmount(monthly);
+    const roundedYearly = roundAmount(yearly);
+    if (year !== undefined) {
+      const updatedByYear: Record<string, BudgetValues> = {
+        ...budgetsByYear,
+        [String(year)]: { monthly: roundedMonthly, yearly: roundedYearly },
+      };
+      setBudgetsByYear(updatedByYear);
+      await AsyncStorage.setItem(
+        budgetStorageKey,
+        JSON.stringify({ monthly: monthlyBudget, yearly: yearlyBudget, byYear: updatedByYear })
+      );
+      return;
+    }
+    setMonthlyBudget(roundedMonthly);
+    setYearlyBudget(roundedYearly);
+    await AsyncStorage.setItem(
+      budgetStorageKey,
+      JSON.stringify({ monthly: roundedMonthly, yearly: roundedYearly, byYear: budgetsByYear })
+    );
   };
 
   const toggleShowMonthlyBudget = async (val: boolean) => {
@@ -1223,7 +1270,7 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   return (
     <ExpenseContext.Provider value={{ 
-      expenses, scheduledExpenses, categories, paymentModes, currency, monthlyBudget, yearlyBudget, 
+      expenses, scheduledExpenses, categories, paymentModes, currency, monthlyBudget, yearlyBudget, budgetsByYear, getBudgetForYear, 
       showMonthlyBudget, showYearlyBudget, showYearCard, isAmountsVisible, analyticsChartType, chartStyle,
       isPreciseTimeElapsed, togglePreciseTimeElapsed,
       flipCardConfig, updateFlipCardConfig, toggleFlipCardEnabled,

@@ -354,7 +354,7 @@ const AllYearsSpendingCalendar = React.memo(({ expenses, availableYears, colors,
 export default function DashboardScreen({ navigation }: any) {
   const colors = useThemeColors();
   const { isDarkTheme, useCustomCardUI } = useThemeContext();
-  const { expenses, currency, monthlyBudget, yearlyBudget, showMonthlyBudget, showYearlyBudget, showYearCard, isAmountsVisible, isPreciseTimeElapsed, categories, downloadPathUri, monthlyIncomes, updateMonthlyIncome, flipCardConfig } = useExpenseContext();
+  const { expenses, currency, getBudgetForYear, showMonthlyBudget, showYearlyBudget, showYearCard, isAmountsVisible, isPreciseTimeElapsed, categories, downloadPathUri, monthlyIncomes, updateMonthlyIncome, flipCardConfig } = useExpenseContext();
   const { showAlert } = useAlert();
   const insets = useSafeAreaInsets();
 
@@ -961,6 +961,11 @@ export default function DashboardScreen({ navigation }: any) {
   const [selectedYear, setSelectedYear] = useState<number>(currentYearVal);
   const [weekOffset, setWeekOffset] = useState<number>(0);
 
+  const { monthly: monthlyBudget, yearly: yearlyBudget } = useMemo(
+    () => getBudgetForYear(selectedYear),
+    [getBudgetForYear, selectedYear]
+  );
+
   const [isMonthFilterVisible, setIsMonthFilterVisible] = useState(false);
   const [isYearFilterVisible, setIsYearFilterVisible] = useState(false);
 
@@ -1216,11 +1221,12 @@ export default function DashboardScreen({ navigation }: any) {
       const amount = expenses
         .filter(exp => parseISOYear(exp.date) === year)
         .reduce((sum, exp) => sum + exp.amount, 0);
-      return { year, amount };
+      return { year, amount, budgetLimit: getBudgetForYear(year).yearly };
     });
-  }, [availableYears, expenses]);
+  }, [availableYears, expenses, getBudgetForYear]);
 
   const maxYearExpense = Math.max(...yearlyDataForChart.map(d => d.amount), 1);
+  const maxYearBudget = Math.max(...yearlyDataForChart.map(d => d.budgetLimit), 0);
   const renderMonthlySpendingCard = (isFlippable = false, onFlip?: () => void) => (
     <PremiumCardBackground color={colors.primary}>
       <TouchableOpacity style={{ position: 'absolute', top: 20, right: 20, zIndex: 10 }} onPress={() => setIsMonthlyCardHidden(!isMonthlyCardHidden)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
@@ -1449,7 +1455,7 @@ export default function DashboardScreen({ navigation }: any) {
     onFlip,
   }: {
     title: string;
-    items: { label: string | number; amount: number; isLocked?: boolean; emptyLabel?: string }[];
+    items: { label: string | number; amount: number; isLocked?: boolean; emptyLabel?: string; budgetLimit?: number }[];
     yAxisMax: number;
     budgetLimit?: number;
     isHidden: boolean;
@@ -1522,10 +1528,11 @@ export default function DashboardScreen({ navigation }: any) {
           </View>
           {items.map((item, index) => {
             const heightPercentage = Math.min((item.amount / yAxisMax) * 100, 100);
+            const itemBudget = item.budgetLimit !== undefined ? item.budgetLimit : budgetLimit;
             const barColor = item.amount === 0
               ? 'rgba(255,255,255,0.2)'
-              : (budgetLimit > 0
-                ? (item.amount > budgetLimit ? '#ff4444' : (item.amount >= budgetLimit * 0.8 ? '#ffbb33' : '#FFF'))
+              : (itemBudget > 0
+                ? (item.amount > itemBudget ? '#ff4444' : (item.amount >= itemBudget * 0.8 ? '#ffbb33' : '#FFF'))
                 : '#FFF');
             return (
               <View key={index} style={[{ alignItems: 'center', height: '100%', justifyContent: 'flex-end' }, barItemStyle]}>
@@ -1661,8 +1668,9 @@ export default function DashboardScreen({ navigation }: any) {
       items: yearlyDataForChart.map(item => ({
         label: item.year,
         amount: item.amount,
+        budgetLimit: item.budgetLimit,
       })),
-      yAxisMax: yearlyBudget > 0 ? yearlyBudget : maxYearExpense,
+      yAxisMax: maxYearBudget > 0 ? maxYearBudget : maxYearExpense,
       budgetLimit: yearlyBudget,
       isHidden: isAllYearsBarChartHidden,
       onToggleHidden: () => setIsAllYearsBarChartHidden(!isAllYearsBarChartHidden),
