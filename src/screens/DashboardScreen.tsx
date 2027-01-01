@@ -1502,6 +1502,8 @@ export default function DashboardScreen({ navigation }: any) {
     barItemStyle,
     amountFontSize = 9,
     labelFontSize = 10,
+    percentageFontSize = 7,
+    showPercentage = false,
     lockBadgeSize = 24,
     isFlippable = false,
     onFlip,
@@ -1519,10 +1521,17 @@ export default function DashboardScreen({ navigation }: any) {
     barItemStyle: any;
     amountFontSize?: number;
     labelFontSize?: number;
+    percentageFontSize?: number;
+    showPercentage?: boolean;
     lockBadgeSize?: number;
     isFlippable?: boolean;
     onFlip?: () => void;
-  }) => (
+  }) => {
+    const hasPercentageRow = showPercentage && (budgetLimit > 0 || items.some(item => (item.budgetLimit ?? 0) > 0));
+    const bottomAxisPadding = hasPercentageRow ? 32 : 20;
+    const chartHeight = hasPercentageRow ? 192 : 180;
+
+    return (
     <PremiumCardBackground color={colors.primary}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, marginLeft: 4, marginRight: 4 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
@@ -1554,8 +1563,8 @@ export default function DashboardScreen({ navigation }: any) {
         </View>
       )}
 
-      <View style={{ flexDirection: 'row', height: 180, marginTop: 4 }}>
-        <View style={{ justifyContent: 'space-between', paddingRight: 8, paddingBottom: 20 }}>
+      <View style={{ flexDirection: 'row', height: chartHeight, marginTop: 4 }}>
+        <View style={{ justifyContent: 'space-between', paddingRight: 8, paddingBottom: bottomAxisPadding }}>
           {[
             yAxisMax,
             yAxisMax * 0.80,
@@ -1571,7 +1580,7 @@ export default function DashboardScreen({ navigation }: any) {
         </View>
 
         <View style={{ flex: 1, flexDirection: 'row', justifyContent: barJustifyContent, alignItems: 'flex-end', position: 'relative' }}>
-          <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, justifyContent: 'space-between', paddingBottom: 20, zIndex: -1 }}>
+          <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, justifyContent: 'space-between', paddingBottom: bottomAxisPadding, zIndex: -1 }}>
             {[1, 2, 3, 4, 5, 6].map((_, i) => (
               <View key={i} style={{ height: 12, justifyContent: 'center' }}>
                 <View style={{ height: 1, backgroundColor: 'rgba(255,255,255,0.2)' }} />
@@ -1656,13 +1665,41 @@ export default function DashboardScreen({ navigation }: any) {
                 <AppText style={{ fontSize: labelFontSize, color: '#FFF', opacity: 0.8, height: 16 }} numberOfLines={1} adjustsFontSizeToFit>
                   {item.label}
                 </AppText>
+                {hasPercentageRow && (
+                  <AppText
+                    style={{
+                      fontSize: percentageFontSize,
+                      color: isHidden
+                        ? 'rgba(255,255,255,0.6)'
+                        : item.isLocked || itemBudget <= 0
+                          ? 'transparent'
+                          : item.amount === 0
+                            ? 'rgba(255,255,255,0.5)'
+                            : barColor === '#FFF'
+                              ? 'rgba(255,255,255,0.75)'
+                              : barColor,
+                      fontWeight: item.amount > 0 && itemBudget > 0 && item.amount >= itemBudget * 0.8 ? '700' : '500',
+                      height: 12,
+                      textAlign: 'center',
+                    }}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                  >
+                    {item.isLocked || itemBudget <= 0
+                      ? ''
+                      : isHidden
+                        ? '••%'
+                        : `${Math.round((item.amount / itemBudget) * 100)}%`}
+                  </AppText>
+                )}
               </View>
             );
           })}
         </View>
       </View>
     </PremiumCardBackground>
-  );
+    );
+  };
 
   const renderWeeklyChartCard = (isFlippable = false, onFlip?: () => void) =>
     renderBarChartCard({
@@ -1708,6 +1745,8 @@ export default function DashboardScreen({ navigation }: any) {
       barItemStyle: { width: '6.9%' },
       amountFontSize: 6,
       labelFontSize: 9,
+      percentageFontSize: 7,
+      showPercentage: true,
       lockBadgeSize: 16,
       isFlippable,
       onFlip,
@@ -1730,6 +1769,8 @@ export default function DashboardScreen({ navigation }: any) {
       barItemStyle: { flex: 1, marginHorizontal: 2, maxWidth: 50 },
       amountFontSize: 9,
       labelFontSize: 10,
+      percentageFontSize: 8,
+      showPercentage: true,
       isFlippable,
       onFlip,
     });
