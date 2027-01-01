@@ -65,7 +65,7 @@ export default function ScheduledExpensesScreen({ route }: any) {
       processPendingScheduledExpenses();
     }, 5000);
     return () => clearInterval(interval);
-  }, []);
+  }, [processPendingScheduledExpenses]);
 
   // Filter pending vs archived
   const pendingItems = useMemo(() => {

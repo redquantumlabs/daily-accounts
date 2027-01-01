@@ -1,4 +1,4 @@
-import React, { createContext, useState, useContext, ReactNode } from 'react';
+import React, { createContext, useState, useContext, ReactNode, useRef, useEffect, useCallback, useMemo } from 'react';
 import { Modal, View, StyleSheet, TouchableOpacity, TouchableWithoutFeedback } from 'react-native';
 import AppText from '../components/AppText';
 import { useThemeColors } from '../hooks/useThemeColors';
@@ -30,34 +30,48 @@ export const AlertProvider = ({ children }: { children: ReactNode }) => {
   const colors = useThemeColors();
   const [isVisible, setIsVisible] = useState(false);
   const [alertState, setAlertState] = useState<AlertState | null>(null);
+  const actionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const showAlert = (title: string, message?: string, buttons?: AlertButton[], options?: { cancelable?: boolean; onDismiss?: () => void }) => {
+  useEffect(() => {
+    return () => {
+      if (actionTimerRef.current) {
+        clearTimeout(actionTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showAlert = useCallback((title: string, message?: string, buttons?: AlertButton[], options?: { cancelable?: boolean; onDismiss?: () => void }) => {
     setAlertState({ title, message, buttons, options });
     setIsVisible(true);
-  };
+  }, []);
 
-  const closeAlert = () => {
+  const closeAlert = useCallback(() => {
     setIsVisible(false);
     if (alertState?.options?.onDismiss) {
       alertState.options.onDismiss();
     }
-  };
+  }, [alertState]);
 
-  const handleButtonPress = (onPress?: () => void) => {
+  const handleButtonPress = useCallback((onPress?: () => void) => {
     setIsVisible(false);
     if (onPress) {
-      setTimeout(onPress, 50); // slight delay to allow modal close animation 
+      if (actionTimerRef.current) {
+        clearTimeout(actionTimerRef.current);
+      }
+      actionTimerRef.current = setTimeout(onPress, 50); // slight delay to allow modal close animation
     }
-  };
+  }, []);
 
-  const handleBackgroundPress = () => {
+  const handleBackgroundPress = useCallback(() => {
     if (alertState?.options?.cancelable !== false) {
       closeAlert();
     }
-  };
+  }, [alertState, closeAlert]);
+
+  const contextValue = useMemo(() => ({ showAlert }), [showAlert]);
 
   return (
-    <AlertContext.Provider value={{ showAlert }}>
+    <AlertContext.Provider value={contextValue}>
       {children}
       
       <Modal transparent visible={isVisible} animationType="fade" onRequestClose={handleBackgroundPress}>

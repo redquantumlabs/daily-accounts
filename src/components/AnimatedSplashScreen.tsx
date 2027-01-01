@@ -20,15 +20,20 @@ export default function AnimatedSplashScreen({ accentColor }: AnimatedSplashScre
   const orb2 = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    let isMounted = true;
+    let logoLoop: Animated.CompositeAnimation | null = null;
+
     // 1. Spring in the logo with a playful bounce
-    Animated.spring(logoScale, {
+    const entrySpring = Animated.spring(logoScale, {
       toValue: 1,
       tension: 15,
       friction: 4,
       useNativeDriver: true,
-    }).start(() => {
+    });
+    entrySpring.start(() => {
+      if (!isMounted) return;
       // 2. Start continuous subtle levitation after entry
-      Animated.loop(
+      logoLoop = Animated.loop(
         Animated.sequence([
           Animated.timing(logoTranslateY, {
             toValue: -15,
@@ -41,11 +46,12 @@ export default function AnimatedSplashScreen({ accentColor }: AnimatedSplashScre
             useNativeDriver: true,
           }),
         ])
-      ).start();
+      );
+      logoLoop.start();
     });
 
     // 3. Fade in text smoothly with a slight delay
-    Animated.sequence([
+    const textAnim = Animated.sequence([
       Animated.delay(400),
       Animated.parallel([
         Animated.timing(textOpacity, {
@@ -59,24 +65,35 @@ export default function AnimatedSplashScreen({ accentColor }: AnimatedSplashScre
           useNativeDriver: true,
         })
       ])
-    ]).start();
+    ]);
+    textAnim.start();
 
     // 4. Slow, continuous orb floating for a magical background effect
-    Animated.loop(
+    const orb1Loop = Animated.loop(
       Animated.sequence([
         Animated.timing(orb1, { toValue: 1, duration: 4000, useNativeDriver: true }),
         Animated.timing(orb1, { toValue: 0, duration: 4000, useNativeDriver: true })
       ])
-    ).start();
+    );
+    orb1Loop.start();
 
-    Animated.loop(
+    const orb2Loop = Animated.loop(
       Animated.sequence([
         Animated.timing(orb2, { toValue: 1, duration: 5000, useNativeDriver: true }),
         Animated.timing(orb2, { toValue: 0, duration: 5000, useNativeDriver: true })
       ])
-    ).start();
+    );
+    orb2Loop.start();
 
-  }, []);
+    return () => {
+      isMounted = false;
+      entrySpring.stop();
+      logoLoop?.stop();
+      textAnim.stop();
+      orb1Loop.stop();
+      orb2Loop.stop();
+    };
+  }, [logoScale, logoTranslateY, textOpacity, textTranslateY, orb1, orb2]);
 
   const orb1TranslateY = orb1.interpolate({ inputRange: [0, 1], outputRange: [0, -60] });
   const orb1Scale = orb1.interpolate({ inputRange: [0, 1], outputRange: [1, 1.3] });

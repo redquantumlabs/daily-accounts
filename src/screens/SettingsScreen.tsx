@@ -135,6 +135,9 @@ export default function SettingsScreen({ navigation }: any) {
         });
       }
     } catch (e: any) {
+      if (DocumentPicker.isCancel(e)) {
+        return;
+      }
       await notifee.displayNotification({
         title: "Backup Failed",
         body: `Manual backup failed: ${e.message}`,
@@ -167,7 +170,9 @@ export default function SettingsScreen({ navigation }: any) {
         throw new Error('Invalid backup file format');
       }
 
-      const kvPairs: [string, string][] = Object.entries(parsedData).map(([k, v]) => [k, String(v)]);
+      const kvPairs: [string, string][] = Object.entries(parsedData)
+        .filter(([, v]) => v !== null && v !== undefined)
+        .map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)]);
 
       await AsyncStorage.clear();
 
@@ -192,6 +197,9 @@ export default function SettingsScreen({ navigation }: any) {
       });
       showAlert('Success', 'Restore Successful! Your data has been loaded instantly.');
     } catch (e: any) {
+      if (DocumentPicker.isCancel(e)) {
+        return;
+      }
       await notifee.displayNotification({
         title: "Restore Failed",
         body: `Failed to restore data: ${e.message}`,
@@ -805,7 +813,7 @@ export default function SettingsScreen({ navigation }: any) {
         onSave={(day, time) => updatePrevMonthSummary(day, time)}
       />
 
-      <Modal visible={isProcessing} transparent animationType="fade">
+      <Modal visible={isProcessing} transparent animationType="fade" onRequestClose={() => {}}>
         <View style={styles.processingOverlay}>
           <View style={[styles.processingBox, { backgroundColor: colors.card }]}>
             <ActivityIndicator size="large" color={colors.primary} />

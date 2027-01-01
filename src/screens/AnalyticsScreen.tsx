@@ -112,12 +112,14 @@ export default function AnalyticsScreen() {
     });
   }, [expenses, activeFilter, selectedYears, selectedMonths, selectedCategoryIds, selectedPaymentModeIds]);
 
-  const totalSpent = filteredExpenses.reduce((sum, exp) => sum + exp.amount, 0);
-
-
+  const totalSpent = useMemo(
+    () => filteredExpenses.reduce((sum, exp) => sum + exp.amount, 0),
+    [filteredExpenses]
+  );
 
   // Data for Pie Chart (Categories)
   const { pieChartData, fullCategoryData } = useMemo(() => {
+    const categoryMap = new Map(categories.map(c => [c.id, c]));
     const categoryTotals: Record<string, number> = {};
     let categoryTotalSum = 0;
     filteredExpenses.forEach(exp => {
@@ -127,7 +129,7 @@ export default function AnalyticsScreen() {
     });
 
     const allData = Object.keys(categoryTotals).map(catId => {
-      const cat = categories.find(c => c.id === catId);
+      const cat = categoryMap.get(catId);
       const percentage = categoryTotalSum > 0 ? ((categoryTotals[catId] / categoryTotalSum) * 100).toFixed(2) + '%' : '0.00%';
       return {
         value: categoryTotals[catId],
@@ -143,6 +145,7 @@ export default function AnalyticsScreen() {
 
   // Data for Payment Modes
   const paymentModeData = useMemo(() => {
+    const modeMap = new Map(paymentModes.map(m => [m.id, m]));
     const modeTotals: Record<string, number> = {};
     let modeTotalSum = 0;
     filteredExpenses.forEach(exp => {
@@ -152,7 +155,7 @@ export default function AnalyticsScreen() {
     });
 
     return Object.keys(modeTotals).map(modeId => {
-      const mode = paymentModes.find(m => m.id === modeId);
+      const mode = modeMap.get(modeId);
       const percentage = modeTotalSum > 0 ? ((modeTotals[modeId] / modeTotalSum) * 100).toFixed(2) + '%' : '0.00%';
       return {
         value: modeTotals[modeId],
@@ -227,7 +230,7 @@ export default function AnalyticsScreen() {
     }
   };
 
-  const renderChart = (data: any[]) => {
+  const renderChart = (data: any[], chartId: string) => {
     const isDonut = analyticsChartType === 'Donut';
     const baseProps = {
       radius: 150,
@@ -271,7 +274,7 @@ export default function AnalyticsScreen() {
           <View style={{ transform: [{ scaleY: 0.5 }] }}>
             <Svg width={300} height={400} viewBox="-150 -150 300 400">
               <Defs>
-                <Mask id="donut-mask">
+                <Mask id={`donut-mask-${chartId}`}>
                   <Rect x="-150" y="-150" width="300" height="400" fill="white" />
                   <Circle cx="0" cy="0" r="75" fill="black" />
                 </Mask>
@@ -282,7 +285,7 @@ export default function AnalyticsScreen() {
                 const isTop = i === 0;
                 return (
                   <G key={i} y={shiftY}>
-                    <G rotation="-90" mask={isDonut ? "url(#donut-mask)" : undefined}>
+                    <G rotation="-90" mask={isDonut ? `url(#donut-mask-${chartId})` : undefined}>
                       {paths.map((p, j) => (
                         <Path key={j} d={p.d} fill={isTop ? p.color : darkenColor(p.color, 40)} />
                       ))}
@@ -384,7 +387,7 @@ export default function AnalyticsScreen() {
             <View style={[styles.card, { backgroundColor: colors.card, shadowColor: colors.shadow, overflow: 'visible' }]}>
               <AppText style={[styles.cardTitle, { color: colors.text }]}>Category Breakdown</AppText>
 
-              {renderChart(pieChartData)}
+              {renderChart(pieChartData, 'category')}
 
               <View style={{ marginTop: 20 }}>
                 {fullCategoryData.map((cat, index) => (
@@ -418,7 +421,7 @@ export default function AnalyticsScreen() {
             <View style={[styles.card, { backgroundColor: colors.card, shadowColor: colors.shadow, marginBottom: 10 }]}>
               <AppText style={[styles.cardTitle, { color: colors.text }]}>Payment Modes</AppText>
 
-              {renderChart(paymentModeData)}
+              {renderChart(paymentModeData, 'payment')}
 
               <View style={{ marginTop: 20 }}>
                 {paymentModeData.map((mode, index) => (

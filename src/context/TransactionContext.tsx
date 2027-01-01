@@ -252,37 +252,37 @@ export const TransactionProvider: React.FC<{ children: React.ReactNode }> = ({ c
       tx.account === oldName ? { ...tx, account: newName } : tx
     );
     setTransactions(updatedTransactions);
-    await AsyncStorage.setItem(storageKey, JSON.stringify(updatedTransactions));
-
     const newOrder = accountOrder.map(a => a === oldName ? newName : a);
     setAccountOrder(newOrder);
-    await AsyncStorage.setItem(orderStorageKey, JSON.stringify(newOrder));
-
     const newManualAccounts = manualAccounts.map(a => a === oldName ? newName : a);
     setManualAccounts(newManualAccounts);
-    await AsyncStorage.setItem(manualAccountsStorageKey, JSON.stringify(newManualAccounts));
-
     const newExcluded = excludedFromTotal.map(a => a === oldName ? newName : a);
     setExcludedFromTotal(newExcluded);
-    await AsyncStorage.setItem(excludedStorageKey, JSON.stringify(newExcluded));
+
+    await AsyncStorage.setMany({
+      [storageKey]: JSON.stringify(updatedTransactions),
+      [orderStorageKey]: JSON.stringify(newOrder),
+      [manualAccountsStorageKey]: JSON.stringify(newManualAccounts),
+      [excludedStorageKey]: JSON.stringify(newExcluded),
+    });
   };
 
   const deleteAccount = async (account: string) => {
     const updated = transactions.filter(tx => tx.account !== account);
     setTransactions(updated);
-    await AsyncStorage.setItem(storageKey, JSON.stringify(updated));
-    
     const newOrder = accountOrder.filter(a => a !== account);
     setAccountOrder(newOrder);
-    await AsyncStorage.setItem(orderStorageKey, JSON.stringify(newOrder));
-
     const newManualAccounts = manualAccounts.filter(a => a !== account);
     setManualAccounts(newManualAccounts);
-    await AsyncStorage.setItem(manualAccountsStorageKey, JSON.stringify(newManualAccounts));
-
     const newExcluded = excludedFromTotal.filter(a => a !== account);
     setExcludedFromTotal(newExcluded);
-    await AsyncStorage.setItem(excludedStorageKey, JSON.stringify(newExcluded));
+
+    await AsyncStorage.setMany({
+      [storageKey]: JSON.stringify(updated),
+      [orderStorageKey]: JSON.stringify(newOrder),
+      [manualAccountsStorageKey]: JSON.stringify(newManualAccounts),
+      [excludedStorageKey]: JSON.stringify(newExcluded),
+    });
   };
 
   const toggleAccountInTotal = async (account: string) => {

@@ -68,11 +68,13 @@ export default function DashboardFlipCard({
   const frontOpacity = animatedValue.interpolate({
     inputRange: [89, 90],
     outputRange: [1, 0],
+    extrapolate: 'clamp',
   });
 
   const backOpacity = animatedValue.interpolate({
     inputRange: [90, 91],
     outputRange: [0, 1],
+    extrapolate: 'clamp',
   });
 
   const onFrontLayout = useCallback((e: LayoutChangeEvent) => {

@@ -1,7 +1,5 @@
 import { Expense } from '../context/ExpenseContext';
 import notifee, { TriggerType, TimestampTrigger, RepeatFrequency } from '@notifee/react-native';
-import { BACKUP_TRIGGER_PREFIX } from './backupConstants';
-import { DOWNLOAD_TRIGGER_PREFIX } from './autoDownloadConstants';
 import { roundAmount } from './format';
 
 const SUMMARY_PREFIX = 'summary_';
@@ -42,24 +40,36 @@ export const scheduleAllNotifications = async (
     yesterdayDate.setDate(yesterdayDate.getDate() - 1);
     const yesterdayStr = yesterdayDate.toDateString();
 
-    const todayExpenses = expenses.filter(e => new Date(e.date).toDateString() === todayStr);
-    const todayTotal = roundAmount(todayExpenses.reduce((sum, e) => sum + (parseFloat(e.amount as any) || 0), 0));
+    const currentMonthNum = now.getMonth();
+    const currentYearNum = now.getFullYear();
+    const prevMonthDate = new Date(currentYearNum, currentMonthNum - 1, 1);
+    const prevMonthNum = prevMonthDate.getMonth();
+    const prevYearNum = prevMonthDate.getFullYear();
 
-    const yesterdayExpenses = expenses.filter(e => new Date(e.date).toDateString() === yesterdayStr);
-    const yesterdayTotal = roundAmount(yesterdayExpenses.reduce((sum, e) => sum + (parseFloat(e.amount as any) || 0), 0));
+    let todayTotalRaw = 0;
+    let yesterdayTotalRaw = 0;
+    let currentMonthTotalRaw = 0;
+    let prevMonthTotalRaw = 0;
 
-    const currentMonthExpenses = expenses.filter(e => {
+    for (let i = 0; i < expenses.length; i++) {
+      const e = expenses[i];
+      const amount = parseFloat(e.amount as any) || 0;
       const d = new Date(e.date);
-      return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-    });
-    const currentMonthTotal = roundAmount(currentMonthExpenses.reduce((sum, e) => sum + (parseFloat(e.amount as any) || 0), 0));
+      const dStr = d.toDateString();
+      const dMonth = d.getMonth();
+      const dYear = d.getFullYear();
 
-    const prevMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    const prevMonthExpenses = expenses.filter(e => {
-      const d = new Date(e.date);
-      return d.getMonth() === prevMonthDate.getMonth() && d.getFullYear() === prevMonthDate.getFullYear();
-    });
-    const prevMonthTotal = roundAmount(prevMonthExpenses.reduce((sum, e) => sum + (parseFloat(e.amount as any) || 0), 0));
+      if (dStr === todayStr) todayTotalRaw += amount;
+      else if (dStr === yesterdayStr) yesterdayTotalRaw += amount;
+
+      if (dMonth === currentMonthNum && dYear === currentYearNum) currentMonthTotalRaw += amount;
+      else if (dMonth === prevMonthNum && dYear === prevYearNum) prevMonthTotalRaw += amount;
+    }
+
+    const todayTotal = roundAmount(todayTotalRaw);
+    const yesterdayTotal = roundAmount(yesterdayTotalRaw);
+    const currentMonthTotal = roundAmount(currentMonthTotalRaw);
+    const prevMonthTotal = roundAmount(prevMonthTotalRaw);
 
     const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
     const currentMonthName = monthNames[now.getMonth()];

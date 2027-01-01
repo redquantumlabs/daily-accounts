@@ -45,7 +45,7 @@ export const performScheduledExpenseTask = async (targetNotificationId?: string)
       if (!item.isProcessed && (isTarget || isDue)) {
         updated = true;
         const newExpense = {
-          id: Date.now().toString() + '_' + Math.random().toString(36).substr(2, 4),
+          id: Date.now().toString() + '_' + Math.random().toString(36).slice(2, 6),
           amount: roundAmount(item.amount),
           description: item.description,
           date: new Date(item.expenseDate).toISOString(),

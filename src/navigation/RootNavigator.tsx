@@ -1,5 +1,4 @@
-import React, { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
 import { NavigationContainer, DarkTheme, DefaultTheme } from '@react-navigation/native';
 import { StatusBar } from 'react-native';
 
@@ -12,15 +11,13 @@ export default function RootNavigator() {
   const { isDarkTheme, accentColor } = useThemeContext();
   const [isSplashAnimationDone, setIsSplashAnimationDone] = useState(false);
 
-  const CustomDarkTheme = {
-    ...DarkTheme,
-    colors: { ...DarkTheme.colors, primary: accentColor },
-  };
-
-  const CustomLightTheme = {
-    ...DefaultTheme,
-    colors: { ...DefaultTheme.colors, primary: accentColor },
-  };
+  const navigationTheme = useMemo(() => {
+    const base = isDarkTheme ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: { ...base.colors, primary: accentColor },
+    };
+  }, [isDarkTheme, accentColor]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -35,7 +32,7 @@ export default function RootNavigator() {
   }
 
   return (
-    <NavigationContainer theme={isDarkTheme ? CustomDarkTheme : CustomLightTheme}>
+    <NavigationContainer theme={navigationTheme}>
       <AlertProvider>
         <StatusBar backgroundColor={isDarkTheme ? '#121212' : '#ffffff'} barStyle={isDarkTheme ? 'light-content' : 'dark-content'} />
         <BottomTabs />

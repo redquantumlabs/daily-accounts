@@ -1,4 +1,4 @@
-import React, { createContext, useState, useContext, useEffect } from 'react';
+import React, { createContext, useState, useContext, useEffect, useCallback, useMemo } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 interface ProfileName {
@@ -60,26 +60,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     loadProfile();
   }, []);
 
-  const updateName = async (firstName: string, lastName: string) => {
+  const updateName = useCallback(async (firstName: string, lastName: string) => {
     const name = { firstName, lastName };
     await AsyncStorage.setItem(PROFILE_NAME_KEY, JSON.stringify(name));
     setProfileName(name);
-  };
+  }, []);
 
-  return (
-    <AuthContext.Provider value={{
+  const noopAsync = useCallback(async () => {}, []);
+
+  const contextValue = useMemo(
+    () => ({
       isLoggedIn: true,
       user: null,
       profileName,
       updateName,
       isAuthLoading,
-      login: async () => {},
-      register: async () => {},
-      logout: async () => {},
-      updateProfile: async () => {},
-      changePassword: async () => {},
+      login: noopAsync,
+      register: noopAsync,
+      logout: noopAsync,
+      updateProfile: noopAsync,
+      changePassword: noopAsync,
       refreshAuth: loadProfile,
-    }}>
+    }),
+    [profileName, updateName, isAuthLoading, noopAsync]
+  );
+
+  return (
+    <AuthContext.Provider value={contextValue}>
       {children}
     </AuthContext.Provider>
   );

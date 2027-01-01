@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import {
   View,
   StyleSheet,
@@ -6,8 +6,8 @@ import {
   TouchableOpacity,
   Switch,
   Modal,
-  SafeAreaView,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import AppText from '../components/AppText';
 import { useThemeColors } from '../hooks/useThemeColors';
@@ -23,6 +23,16 @@ export default function FlipCardSettingsScreen({ navigation }: any) {
   const colors = useThemeColors();
   const { showAlert } = useAlert();
   const { flipCardConfig, updateFlipCardConfig, toggleFlipCardEnabled } = useExpenseContext();
+
+  const pickerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (pickerTimerRef.current) {
+        clearTimeout(pickerTimerRef.current);
+      }
+    };
+  }, []);
 
   // Picker modal state
   const [pickerModalVisible, setPickerModalVisible] = useState(false);
@@ -197,7 +207,10 @@ export default function FlipCardSettingsScreen({ navigation }: any) {
     // automatically open the picker for the Back card next
     const targetPair = updatedPairs.find((p) => p.id === pairId);
     if (side === 'front' && targetPair && !targetPair.backCardId) {
-      setTimeout(() => {
+      if (pickerTimerRef.current) {
+        clearTimeout(pickerTimerRef.current);
+      }
+      pickerTimerRef.current = setTimeout(() => {
         handleOpenPicker(pairId, 'back');
       }, 300);
     }

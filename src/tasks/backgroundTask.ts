@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import SAF from 'react-native-saf-x';
 import notifee, { AndroidImportance } from '@notifee/react-native';
-import { BACKUP_SILENT_CHANNEL_ID } from '../utils/backupConstants';
+import { BACKUP_SILENT_CHANNEL_ID, BACKUP_TRIGGER_PREFIX } from '../utils/backupConstants';
 
 let isPerformingBackgroundTasks = false;
 
@@ -16,7 +16,11 @@ export const performBackgroundTasks = async (
   }
   isPerformingBackgroundTasks = true;
 
-  const targetNotificationId = progressNotificationId || 'daily_accounts_backup_progress';
+  const safeProgressId =
+    progressNotificationId && !progressNotificationId.startsWith(BACKUP_TRIGGER_PREFIX)
+      ? progressNotificationId
+      : undefined;
+  const targetNotificationId = safeProgressId || 'daily_accounts_backup_progress';
 
   const updateProgress = async (percent: number, statusText: string) => {
     try {

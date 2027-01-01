@@ -631,6 +631,8 @@ export default function DashboardScreen({ navigation }: any) {
     );
   };
   const [isDownloading, setIsDownloading] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState<number | null>(null);
+  const [downloadMessage, setDownloadMessage] = useState('Generating PDF report…');
   const { accounts, getAccountStats, updateAccountOrder, deleteAccount, excludedFromTotal, showCardStats, transactions } = useTransactionContext();
 
   const [isTotalBalanceHidden, setIsTotalBalanceHidden] = React.useState(!isAmountsVisible);
@@ -707,6 +709,8 @@ export default function DashboardScreen({ navigation }: any) {
   const handleDownloadAllAccountsPDF = async () => {
     setActiveDropdown(null);
     setIsDownloading(true);
+    setDownloadProgress(10);
+    setDownloadMessage('Preparing Transactional Accounts…');
     try {
       const accountGroups = accounts.map((acc: string) => ({
         accountName: acc,
@@ -728,9 +732,13 @@ export default function DashboardScreen({ navigation }: any) {
         base64: true
       };
 
+      setDownloadProgress(35);
+      setDownloadMessage(`Generating ${fileName}…`);
       const file = await generatePDF(options);
 
       if (file.base64 && downloadPathUri) {
+        setDownloadProgress(75);
+        setDownloadMessage(`Saving ${fileName}…`);
         const fullFileName = `${fileName}.pdf`;
         const fileUriString = downloadPathUri + '%2F' + encodeURIComponent(fullFileName);
 
@@ -743,6 +751,9 @@ export default function DashboardScreen({ navigation }: any) {
           mimeType: 'application/pdf'
         });
         await SAF.writeFile(fileUri.uri, file.base64, { encoding: 'base64' });
+
+        setDownloadProgress(100);
+        setDownloadMessage('Completed!');
 
         if (notifee) {
           await notifee.displayNotification({
@@ -759,12 +770,16 @@ export default function DashboardScreen({ navigation }: any) {
       showAlert('Error', 'Failed to generate or save PDF report. ' + error);
     } finally {
       setIsDownloading(false);
+      setDownloadProgress(null);
+      setDownloadMessage('Generating PDF report…');
     }
   };
 
   const handleDownloadSingleAccountPDF = async (accountName: string) => {
     setActiveDropdown(null);
     setIsDownloading(true);
+    setDownloadProgress(10);
+    setDownloadMessage(`Preparing Account_${accountName}…`);
     try {
       const accountTransactions = transactions.filter((t: any) => t.account === accountName);
       if (accountTransactions.length === 0) {
@@ -787,9 +802,13 @@ export default function DashboardScreen({ navigation }: any) {
         base64: true
       };
 
+      setDownloadProgress(35);
+      setDownloadMessage(`Generating ${fileName}…`);
       const file = await generatePDF(options);
 
       if (file.base64 && downloadPathUri) {
+        setDownloadProgress(75);
+        setDownloadMessage(`Saving ${fileName}…`);
         const fullFileName = `${fileName}.pdf`;
         const fileUriString = downloadPathUri + '%2F' + encodeURIComponent(fullFileName);
 
@@ -802,6 +821,9 @@ export default function DashboardScreen({ navigation }: any) {
           mimeType: 'application/pdf'
         });
         await SAF.writeFile(fileUri.uri, file.base64, { encoding: 'base64' });
+
+        setDownloadProgress(100);
+        setDownloadMessage('Completed!');
 
         if (notifee) {
           await notifee.displayNotification({
@@ -818,6 +840,8 @@ export default function DashboardScreen({ navigation }: any) {
       showAlert('Error', 'Failed to generate or save PDF report. ' + error);
     } finally {
       setIsDownloading(false);
+      setDownloadProgress(null);
+      setDownloadMessage('Generating PDF report…');
     }
   };
 
@@ -1022,14 +1046,18 @@ export default function DashboardScreen({ navigation }: any) {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [toastOpacity] = useState(new Animated.Value(0));
 
-  const showToast = (message: string) => {
+  const showToast = useCallback((message: string) => {
+    toastOpacity.stopAnimation();
+    toastOpacity.setValue(0);
     setToastMessage(message);
     Animated.sequence([
       Animated.timing(toastOpacity, { toValue: 1, duration: 300, useNativeDriver: true }),
       Animated.delay(2000),
       Animated.timing(toastOpacity, { toValue: 0, duration: 300, useNativeDriver: true }),
-    ]).start(() => setToastMessage(null));
-  };
+    ]).start(({ finished }) => {
+      if (finished) setToastMessage(null);
+    });
+  }, [toastOpacity]);
 
   const availableYears = useMemo(() => {
     const years = new Set(expenses.map(e => parseISOYear(e.date)));
@@ -1813,7 +1841,7 @@ export default function DashboardScreen({ navigation }: any) {
     }
   }, [selectedMonth]);
 
-  const handleDayPress = (day: number, total: number) => {
+  const handleDayPress = useCallback((day: number, total: number) => {
     if (total > 0) {
       const dateStr = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
       setSelectedDayDate(dateStr);
@@ -1821,16 +1849,16 @@ export default function DashboardScreen({ navigation }: any) {
     } else {
       showToast('No transaction found.');
     }
-  };
+  }, [selectedYear, selectedMonth, showToast]);
 
-  const handleMonthPress = (month: number, year: number, total: number) => {
+  const handleMonthPress = useCallback((month: number, year: number, total: number) => {
     if (total > 0) {
       setSelectedMonthForModal(month);
       setIsMonthModalVisible(true);
     } else {
       showToast('No transaction found.');
     }
-  };
+  }, [showToast]);
 
   const handlePrevWeek = useCallback(() => {
     setWeekOffset(prev => prev - 1);
@@ -1855,7 +1883,11 @@ export default function DashboardScreen({ navigation }: any) {
         <View collapsable={false} style={[{ flex: 1 }, activeView !== 'accounts' && { display: 'none' }]}>
           {visitedViews.accounts && (
             <View style={{ flex: 1 }}>
-              <DownloadProgressModal visible={isDownloading} message="Generating PDF report…" />
+              <DownloadProgressModal
+                visible={isDownloading}
+                message={downloadMessage}
+                progress={downloadProgress}
+              />
               <Modal
                 visible={activeDropdown !== null}
                 transparent={true}

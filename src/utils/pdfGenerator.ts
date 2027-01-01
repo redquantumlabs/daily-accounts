@@ -2,6 +2,16 @@ import { Expense, Category, PaymentMode } from '../context/ExpenseContext';
 import { AccountTransaction } from '../context/TransactionContext';
 import { formatAmount } from './format';
 
+const escapeHtml = (value: string | null | undefined): string => {
+  if (!value) return '';
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+};
+
 export const generateDashboardPDFHTML = (
   expenses: Expense[],
   categories: Category[],
@@ -37,20 +47,23 @@ export const generateDashboardPDFHTML = (
   if (sortedExpenses.length === 0) {
     contentHTML = '<div style="text-align: center; margin-top: 50px; font-size: 16px;">No expenses found</div>';
   } else {
+    const categoryMap = new Map(categories.map(c => [c.id, c]));
+    const modeMap = new Map(paymentModes.map(m => [m.id, m]));
+
     contentHTML = Object.entries(grouped).map(([monthYear, data], index) => {
       // 2. New month starts from a new page (except the first one)
       const pageBreak = index > 0 ? 'page-break-before: always;' : '';
 
       const rows = data.expenses.map(exp => {
-        const cat = categories.find(c => c.id === exp.categoryId);
-        const mode = paymentModes.find(m => m.id === exp.paymentModeId);
+        const cat = exp.categoryId ? categoryMap.get(exp.categoryId) : undefined;
+        const mode = exp.paymentModeId ? modeMap.get(exp.paymentModeId) : undefined;
         return `
           <tr>
             <td class="nowrap" style="width: 150px;">${formatDDMMYY(exp.date)}</td>
             <td class="nowrap amount-col debit-text" style="width: 150px;">${formatAmount(exp.amount)}</td>
-            <td class="description-col" style="width: 500px;">${exp.description}</td>
-            <td class="nowrap" style="width: 150px;">${cat ? cat.name : ''}</td>
-            <td class="nowrap" style="width: 150px;">${mode ? mode.name : ''}</td>
+            <td class="description-col" style="width: 500px;">${escapeHtml(exp.description)}</td>
+            <td class="nowrap" style="width: 150px;">${cat ? escapeHtml(cat.name) : ''}</td>
+            <td class="nowrap" style="width: 150px;">${mode ? escapeHtml(mode.name) : ''}</td>
           </tr>
         `;
       }).join('');
@@ -186,7 +199,7 @@ export const generateAccountTransactionsPDFHTML = (
       return `
         <tr>
           <td class="nowrap" style="width: 150px;">${dateStr}</td>
-          <td class="description-col" style="width: 500px;">${tx.description}</td>
+          <td class="description-col" style="width: 500px;">${escapeHtml(tx.description)}</td>
           <td class="amount-col debit-text" style="width: 150px;">${debitStr}</td>
           <td class="amount-col credit-text" style="width: 150px;">${creditStr}</td>
           <td class="amount-col" style="width: 150px;">${formatAmount(runningBalance)}</td>
@@ -211,7 +224,7 @@ export const generateAccountTransactionsPDFHTML = (
               <th colspan="5" style="border: none; background-color: transparent; text-align: left; padding: 0 0 10px 0;">
                 <div class="header-container">
                   <span style="font-size: 18px; color: #000; font-weight: normal;">Transactional Accounts</span>
-                  <span style="font-size: 18px; color: #000; font-weight: normal;">${group.accountName}</span>
+                  <span style="font-size: 18px; color: #000; font-weight: normal;">${escapeHtml(group.accountName)}</span>
                 </div>
               </th>
             </tr>
@@ -424,9 +437,9 @@ export const generateAnalyticsPDFHTML = (
     <tr>
       <td>
         <span style="display:inline-block; width:12px; height:12px; border-radius:50%; background-color:${cat.color}; margin-right:8px;"></span>
-        ${cat.name}
+        ${escapeHtml(cat.name)}
       </td>
-      <td style="text-align: right;">${cat.text}</td>
+      <td style="text-align: right;">${escapeHtml(cat.text)}</td>
       <td style="text-align: right;">${currency}${formatAmount(cat.amount)}</td>
     </tr>
   `).join('');
@@ -435,9 +448,9 @@ export const generateAnalyticsPDFHTML = (
     <tr>
       <td>
         <span style="display:inline-block; width:12px; height:12px; border-radius:50%; background-color:${mode.color}; margin-right:8px;"></span>
-        ${mode.name}
+        ${escapeHtml(mode.name)}
       </td>
-      <td style="text-align: right;">${mode.text}</td>
+      <td style="text-align: right;">${escapeHtml(mode.text)}</td>
       <td style="text-align: right;">${currency}${formatAmount(mode.amount)}</td>
     </tr>
   `).join('');

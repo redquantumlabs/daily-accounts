@@ -8,7 +8,6 @@ import { ExpenseProvider } from './src/context/ExpenseContext';
 import { TransactionProvider } from './src/context/TransactionContext';
 import RootNavigator from './src/navigation/RootNavigator';
 import BootSplash from 'react-native-bootsplash';
-import { AppState } from 'react-native';
 import notifee, { AndroidImportance, EventType } from '@notifee/react-native';
 import { scheduleAutoBackupTriggers, BACKUP_TRIGGER_PREFIX } from './src/utils/autoBackupScheduler';
 import { performBackgroundTasks } from './src/tasks/backgroundTask';
@@ -35,7 +34,8 @@ export default function App() {
     const unsubscribeForeground = notifee.onForegroundEvent(async ({ type, detail }) => {
       const notificationId = detail.notification?.id;
       if (type === EventType.DELIVERED && notificationId && notificationId.startsWith(BACKUP_TRIGGER_PREFIX)) {
-        await performBackgroundTasks('Auto Backup', notificationId);
+        await notifee.cancelNotification(notificationId).catch(() => {});
+        await performBackgroundTasks('Auto Backup');
         await scheduleAutoBackupTriggers();
       } else if (type === EventType.DELIVERED && notificationId && notificationId.startsWith(DOWNLOAD_TRIGGER_PREFIX)) {
         await notifee.cancelNotification(notificationId).catch(() => {});
@@ -57,15 +57,10 @@ export default function App() {
       }
     });
 
-    const subscription = AppState.addEventListener('change', nextAppState => {
-      // Background checks or syncing can be added here if needed
-    });
-
     // Hide BootSplash
     BootSplash.hide({ fade: true }).catch(console.error);
 
     return () => {
-      subscription.remove();
       unsubscribeForeground();
     };
   }, []);

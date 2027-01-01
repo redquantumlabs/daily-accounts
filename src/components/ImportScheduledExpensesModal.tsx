@@ -486,7 +486,7 @@ export default function ImportScheduledExpensesModal({
   const placeholderColor = colors.textMuted;
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={() => { if (!isLoading) onClose(); }}>
       <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
         <View style={styles.modalOverlay}>
           <KeyboardAvoidingView

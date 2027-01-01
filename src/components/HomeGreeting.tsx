@@ -52,6 +52,7 @@ export default function HomeGreeting({ onProfilePress }: HomeGreetingProps) {
     }
   }, [hours]);
 
+  const todayKey = now.toDateString();
   // Formatted date string
   const formattedDate = React.useMemo(() => {
     return now.toLocaleDateString(undefined, {
@@ -59,7 +60,7 @@ export default function HomeGreeting({ onProfilePress }: HomeGreetingProps) {
       day: 'numeric',
       month: 'short',
     });
-  }, []);
+  }, [todayKey]);
 
   const firstName = profileName?.firstName?.trim();
   const lastName = profileName?.lastName?.trim();

@@ -1,5 +1,5 @@
-import React, { createContext, useState, useContext, useEffect, useRef, useCallback } from 'react';
-import { InteractionManager, AppState, DeviceEventEmitter } from 'react-native';
+import React, { createContext, useState, useContext, useEffect, useRef, useCallback, useMemo } from 'react';
+import { AppState, DeviceEventEmitter } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuthContext } from './AuthContext';
 import { parseISOYear, parseISOMonth } from '../utils/dateUtils';
@@ -272,13 +272,13 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [backupPathUri, setBackupPathUri] = useState<string | null>(null);
   const [monthlyIncomes, setMonthlyIncomes] = useState<Record<string, { gross: number; deduction: number }>>({});
   const [isLoading, setIsLoading] = useState(true);
-  const [summaryTime, setSummaryTime] = useState<Date>(new Date(new Date().setHours(8, 0, 0, 0)));
-  const [monthlySummaryTime, setMonthlySummaryTime] = useState<Date>(new Date(new Date().setHours(8, 0, 0, 0)));
+  const [summaryTime, setSummaryTime] = useState<Date>(() => new Date(new Date().setHours(8, 0, 0, 0)));
+  const [monthlySummaryTime, setMonthlySummaryTime] = useState<Date>(() => new Date(new Date().setHours(8, 0, 0, 0)));
   const [prevMonthSummaryDay, setPrevMonthSummaryDay] = useState<number>(1);
-  const [prevMonthSummaryTime, setPrevMonthSummaryTime] = useState<Date>(new Date(new Date().setHours(8, 0, 0, 0)));
-  const [reminderTimes, setReminderTimes] = useState<Date[]>([new Date(new Date().setHours(18, 0, 0, 0))]);
-  const [autoBackupTimes, setAutoBackupTimes] = useState<Date[]>([new Date(new Date().setHours(9, 0, 0, 0)), new Date(new Date().setHours(21, 0, 0, 0))]);
-  const [autoDownloadTimes, setAutoDownloadTimes] = useState<Date[]>([new Date(new Date().setHours(10, 0, 0, 0)), new Date(new Date().setHours(22, 0, 0, 0))]);
+  const [prevMonthSummaryTime, setPrevMonthSummaryTime] = useState<Date>(() => new Date(new Date().setHours(8, 0, 0, 0)));
+  const [reminderTimes, setReminderTimes] = useState<Date[]>(() => [new Date(new Date().setHours(18, 0, 0, 0))]);
+  const [autoBackupTimes, setAutoBackupTimes] = useState<Date[]>(() => [new Date(new Date().setHours(9, 0, 0, 0)), new Date(new Date().setHours(21, 0, 0, 0))]);
+  const [autoDownloadTimes, setAutoDownloadTimes] = useState<Date[]>(() => [new Date(new Date().setHours(10, 0, 0, 0)), new Date(new Date().setHours(22, 0, 0, 0))]);
   const { user } = useAuthContext();
 
   const storageKey = EXPENSES_KEY;
@@ -574,22 +574,12 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
   useEffect(() => {
     if (isLoading) return;
 
-    let timeoutId: any;
-    const task = InteractionManager.runAfterInteractions(() => {
-      timeoutId = setTimeout(() => {
-        scheduleAllNotifications(expenses, currency, summaryTime, monthlySummaryTime, prevMonthSummaryDay, prevMonthSummaryTime, reminderTimes);
-        
-        const { scheduleAutoBackupTriggers } = require('../utils/autoBackupScheduler');
-        const { scheduleAutoDownloadTriggers } = require('../utils/autoDownloadScheduler');
-        
-        scheduleAutoBackupTriggers().catch(console.warn);
-        scheduleAutoDownloadTriggers().catch(console.warn);
-      }, 1500);
-    });
+    const timeoutId = setTimeout(() => {
+      scheduleAllNotifications(expenses, currency, summaryTime, monthlySummaryTime, prevMonthSummaryDay, prevMonthSummaryTime, reminderTimes);
+    }, 1500);
 
     return () => {
-      task.cancel();
-      if (timeoutId) clearTimeout(timeoutId);
+      clearTimeout(timeoutId);
     };
   }, [expenses, currency, isLoading, summaryTime, monthlySummaryTime, prevMonthSummaryDay, prevMonthSummaryTime, reminderTimes]);
 
@@ -743,18 +733,21 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const executeScheduledExpenseNow = async (id: string) => {
     const item = scheduledExpenses.find(i => i.id === id);
-    if (!item) return;
+    if (!item || item.isProcessed) return;
 
     await addExpense(item.amount, item.description, new Date(item.expenseDate), item.categoryId, item.paymentModeId);
     await cancelScheduledExpenseTrigger(id);
 
-    const updated = scheduledExpenses.map(i =>
-      i.id === id
-        ? { ...i, isProcessed: true, processedAt: new Date().toISOString() }
-        : i
-    );
-    setScheduledExpenses(updated);
-    await AsyncStorage.setItem(scheduledExpensesStorageKey, JSON.stringify(updated));
+    const processedAt = new Date().toISOString();
+    setScheduledExpenses(prev => {
+      const updated = prev.map(i =>
+        i.id === id
+          ? { ...i, isProcessed: true, processedAt }
+          : i
+      );
+      AsyncStorage.setItem(scheduledExpensesStorageKey, JSON.stringify(updated)).catch(console.warn);
+      return updated;
+    });
   };
 
   const isProcessingScheduledRef = useRef(false);
@@ -808,7 +801,7 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
         if (!item.isProcessed && new Date(item.scheduleDate).getTime() <= now) {
           changed = true;
           const newExp: Expense = {
-            id: Date.now().toString() + '_' + Math.random().toString(36).substr(2, 4),
+            id: Date.now().toString() + '_' + Math.random().toString(36).slice(2, 6),
             amount: roundAmount(item.amount),
             description: item.description,
             date: new Date(item.expenseDate).toISOString(),
@@ -921,9 +914,9 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const updateCategory = async (id: string, name: string, icon: string, color: string) => {
-    const updatedCategories = categories.map(cat => 
-      cat.id === id ? { ...cat, name, icon, color } : cat
-    );
+    const updatedCategories = categories
+      .map(cat => (cat.id === id ? { ...cat, name, icon, color } : cat))
+      .sort((a, b) => a.name.localeCompare(b.name));
     setCategories(updatedCategories);
     await AsyncStorage.setItem(categoriesStorageKey, JSON.stringify(updatedCategories));
   };
@@ -1112,6 +1105,8 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
     } else {
       await AsyncStorage.removeItem(downloadPathStorageKey);
     }
+    const { scheduleAutoDownloadTriggers } = require('../utils/autoDownloadScheduler');
+    scheduleAutoDownloadTriggers().catch(console.warn);
   };
 
   const updateBackupPath = async (uri: string | null) => {
@@ -1121,6 +1116,8 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
     } else {
       await AsyncStorage.removeItem(backupPathStorageKey);
     }
+    const { scheduleAutoBackupTriggers } = require('../utils/autoBackupScheduler');
+    scheduleAutoBackupTriggers().catch(console.warn);
   };
 
   const updateSummaryTime = async (date: Date) => {

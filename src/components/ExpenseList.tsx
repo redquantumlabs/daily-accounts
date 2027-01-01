@@ -42,6 +42,38 @@ interface ExpenseListProps {
   forceHiddenState?: boolean;
 }
 
+const RightSwipeAction = ({ dragX, onPress, style }: { dragX: SharedValue<number>; onPress: () => void; style: any }) => {
+  const animatedStyle = useAnimatedStyle(() => {
+    const trans = interpolate(dragX.value, [-80, 0], [1, 0], Extrapolation.CLAMP);
+    return {
+      transform: [{ scale: trans }]
+    };
+  });
+  return (
+    <TouchableOpacity style={style} onPress={onPress}>
+      <Reanimated.View style={animatedStyle}>
+        <Ionicons name="trash" size={24} color="#fff" />
+      </Reanimated.View>
+    </TouchableOpacity>
+  );
+};
+
+const LeftSwipeAction = ({ dragX, onPress, style }: { dragX: SharedValue<number>; onPress: () => void; style: any }) => {
+  const animatedStyle = useAnimatedStyle(() => {
+    const trans = interpolate(dragX.value, [0, 80], [0, 1], Extrapolation.CLAMP);
+    return {
+      transform: [{ scale: trans }]
+    };
+  });
+  return (
+    <TouchableOpacity style={style} onPress={onPress}>
+      <Reanimated.View style={animatedStyle}>
+        <Ionicons name="pencil" size={24} color="#fff" />
+      </Reanimated.View>
+    </TouchableOpacity>
+  );
+};
+
 export default function ExpenseList({ ListHeaderComponent, hideTitle, isExpensesScreen, dateFilter, monthFilter, forceHiddenState }: ExpenseListProps) {
   const { showAlert } = useAlert();
   const colors = useThemeColors();
@@ -54,6 +86,8 @@ export default function ExpenseList({ ListHeaderComponent, hideTitle, isExpenses
   const [isSelectMode, setIsSelectMode] = useState(false);
   const [selectedExpenseIds, setSelectedExpenseIds] = useState<string[]>([]);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState<number | null>(null);
+  const [downloadMessage, setDownloadMessage] = useState('Preparing PDF reports…');
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteProgress, setDeleteProgress] = useState<number | null>(null);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -326,33 +360,74 @@ export default function ExpenseList({ ListHeaderComponent, hideTitle, isExpenses
   };
 
   const handleDownloadPDF = async () => {
-    try {
-      setIsDownloading(true);
+    const generateWithTimeout = (options: any, timeoutMs = 30000) =>
+      Promise.race([
+        generatePDF(options),
+        new Promise<any>((_, reject) =>
+          setTimeout(() => reject(new Error('PDF generation timed out')), timeoutMs)
+        ),
+      ]);
 
+    const generatePdfSafely = async (options: any) => {
+      try {
+        return await generateWithTimeout(options);
+      } catch (err: any) {
+        const msg = String(err?.message || err || '');
+        if (err?.code === 'CONVERSION_IN_PROGRESS' || msg.toLowerCase().includes('in progress')) {
+          await new Promise<void>(resolve => setTimeout(() => resolve(), 800));
+          return await generateWithTimeout(options);
+        }
+        throw err;
+      }
+    };
+
+    try {
       const uniqueYears = Array.from(new Set(filteredExpenses.map((exp: any) => parseISOYear(exp.date)))).sort((a: any, b: any) => (b as number) - (a as number));
 
       if (uniqueYears.length === 0) {
-        setIsDownloading(false);
+        showAlert('No Expenses', 'There are no expenses to download.');
         return;
       }
 
+      setIsDownloading(true);
+      setDownloadProgress(0);
+      setDownloadMessage('Preparing expense reports…');
+
+      const totalYears = uniqueYears.length;
+      let completedYears = 0;
+
       for (const year of uniqueYears) {
+        const fileName = `Account - ${year}`;
+        const basePercent = (completedYears / totalYears) * 100;
+        const stepWeight = 100 / totalYears;
+
+        setDownloadProgress(Math.round(basePercent + stepWeight * 0.1));
+        setDownloadMessage(`Generating ${fileName}…`);
+
         const yearExpenses = filteredExpenses.filter((exp: any) => parseISOYear(exp.date) === year);
         const html = generateDashboardPDFHTML(yearExpenses, categories, paymentModes, currency);
 
-        const fileName = `Account - ${year}`;
         const options = {
           html,
-          fileName: fileName + `_${new Date().getTime()}`, // temp internal name
+          fileName: fileName + `_${Date.now()}`, // temp internal name
           directory: 'Documents',
-          base64: true
+          base64: true,
         };
 
-        const file = await generatePDF(options);
+        if (completedYears > 0) {
+          await new Promise<void>(resolve => setTimeout(() => resolve(), 500));
+        }
 
-        if (!file.filePath || !file.base64) {
+        const file = await generatePdfSafely(options);
+
+        if (!file?.filePath || !file?.base64) {
+          completedYears++;
+          setDownloadProgress(Math.round((completedYears / totalYears) * 100));
           continue;
         }
+
+        setDownloadProgress(Math.round(basePercent + stepWeight * 0.7));
+        setDownloadMessage(`Saving ${fileName}…`);
 
         if (downloadPathUri) {
           const fullFileName = `${fileName}.pdf`;
@@ -376,7 +451,13 @@ export default function ExpenseList({ ListHeaderComponent, hideTitle, isExpenses
           };
           await Share.open(shareOptions);
         }
+
+        completedYears++;
+        setDownloadProgress(Math.round((completedYears / totalYears) * 100));
       }
+
+      setDownloadProgress(100);
+      setDownloadMessage('Completed!');
 
       if (downloadPathUri && notifee) {
         await notifee.displayNotification({ title: "Download Complete", body: "Expense reports saved.", android: { channelId: 'daily_accounts', showTimestamp: true, smallIcon: 'ic_notification', largeIcon: 'ic_launcher', circularLargeIcon: true } });
@@ -386,9 +467,11 @@ export default function ExpenseList({ ListHeaderComponent, hideTitle, isExpenses
       if (notifee) {
         await notifee.displayNotification({ title: "Download Failed", body: `Failed to generate expense report.`, android: { channelId: 'daily_accounts', showTimestamp: true, smallIcon: 'ic_notification', largeIcon: 'ic_launcher', circularLargeIcon: true } });
       }
-      showAlert('Error', 'Failed to generate or save PDF report.' + error);
+      showAlert('Error', 'Failed to generate or save PDF report. ' + error);
     } finally {
       setIsDownloading(false);
+      setDownloadProgress(null);
+      setDownloadMessage('Preparing PDF reports…');
     }
   };
 
@@ -412,7 +495,7 @@ export default function ExpenseList({ ListHeaderComponent, hideTitle, isExpenses
       data.push({ type: 'expense', id: exp.id, expense: exp });
     });
     return data;
-  }, [filteredExpenses, displayCount]);
+  }, [filteredExpenses, displayCount, dateFilter, monthFilter]);
 
   if (derivedFlatData !== prevDerived) {
     setPrevDerived(derivedFlatData);
@@ -488,56 +571,34 @@ export default function ExpenseList({ ListHeaderComponent, hideTitle, isExpenses
     const category = categories.find(c => c.id === exp.categoryId);
     const paymentMode = paymentModes.find(m => m.id === exp.paymentModeId);
 
-    const renderRightActions = (progress: SharedValue<number>, dragX: SharedValue<number>) => {
-      const animatedStyle = useAnimatedStyle(() => {
-        const trans = interpolate(dragX.value, [-80, 0], [1, 0], Extrapolation.CLAMP);
-        return {
-          transform: [{ scale: trans }]
-        };
-      });
-      return (
-        <TouchableOpacity
-          style={[styles.swipeAction, { backgroundColor: '#ff4444', marginLeft: 10 }]}
-          onPress={() => {
-            showAlert(
-              "Delete Expense",
-              "Are you sure you want to delete this expense?",
-              [
-                { text: "Cancel", style: "cancel" },
-                {
-                  text: "Delete",
-                  style: "destructive",
-                  onPress: () => bulkDeleteExpenses([exp.id])
-                }
-              ]
-            );
-          }}
-        >
-          <Reanimated.View style={animatedStyle}>
-            <Ionicons name="trash" size={24} color="#fff" />
-          </Reanimated.View>
-        </TouchableOpacity>
-      );
-    };
+    const renderRightActions = (_progress: SharedValue<number>, dragX: SharedValue<number>) => (
+      <RightSwipeAction
+        dragX={dragX}
+        style={[styles.swipeAction, { backgroundColor: '#ff4444', marginLeft: 10 }]}
+        onPress={() => {
+          showAlert(
+            "Delete Expense",
+            "Are you sure you want to delete this expense?",
+            [
+              { text: "Cancel", style: "cancel" },
+              {
+                text: "Delete",
+                style: "destructive",
+                onPress: () => bulkDeleteExpenses([exp.id])
+              }
+            ]
+          );
+        }}
+      />
+    );
 
-    const renderLeftActions = (progress: SharedValue<number>, dragX: SharedValue<number>) => {
-      const animatedStyle = useAnimatedStyle(() => {
-        const trans = interpolate(dragX.value, [0, 80], [0, 1], Extrapolation.CLAMP);
-        return {
-          transform: [{ scale: trans }]
-        };
-      });
-      return (
-        <TouchableOpacity
-          style={[styles.swipeAction, { backgroundColor: colors.primary, marginRight: 10 }]}
-          onPress={() => handleEditExpense(exp)}
-        >
-          <Reanimated.View style={animatedStyle}>
-            <Ionicons name="pencil" size={24} color="#fff" />
-          </Reanimated.View>
-        </TouchableOpacity>
-      );
-    };
+    const renderLeftActions = (_progress: SharedValue<number>, dragX: SharedValue<number>) => (
+      <LeftSwipeAction
+        dragX={dragX}
+        style={[styles.swipeAction, { backgroundColor: colors.primary, marginRight: 10 }]}
+        onPress={() => handleEditExpense(exp)}
+      />
+    );
 
     return (
       <ScaleDecorator>
@@ -765,7 +826,11 @@ export default function ExpenseList({ ListHeaderComponent, hideTitle, isExpenses
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <DownloadProgressModal visible={isDownloading} message="Generating PDF reports…" />
+      <DownloadProgressModal
+        visible={isDownloading}
+        message={downloadMessage}
+        progress={downloadProgress}
+      />
       {isExpensesScreen && (
         <View style={{ paddingHorizontal: 20, paddingTop: 20, zIndex: 10 }}>
           {actionBars}

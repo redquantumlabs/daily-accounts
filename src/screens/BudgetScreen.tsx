@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useThemeColors } from '../hooks/useThemeColors';
 import { View, StyleSheet, TextInput, TouchableOpacity, ScrollView, KeyboardAvoidingView, TouchableWithoutFeedback, Keyboard, Switch, Modal } from 'react-native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
@@ -51,6 +51,15 @@ export default function BudgetScreen({ navigation }: any) {
   const [yearVal, setYearVal] = useState(selectedYearBudget.yearly > 0 ? selectedYearBudget.yearly.toString() : '');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const goBackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (goBackTimerRef.current) {
+        clearTimeout(goBackTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     setMonthVal(selectedYearBudget.monthly > 0 ? selectedYearBudget.monthly.toString() : '');
@@ -81,7 +90,8 @@ export default function BudgetScreen({ navigation }: any) {
     try {
       await updateBudgets(m, y, selectedYear);
       setSuccess(`Budgets saved for ${selectedYear}!`);
-      setTimeout(() => navigation.goBack(), 1500);
+      if (goBackTimerRef.current) clearTimeout(goBackTimerRef.current);
+      goBackTimerRef.current = setTimeout(() => navigation.goBack(), 1500);
     } catch (e) {
       setError('Failed to save budgets.');
     }

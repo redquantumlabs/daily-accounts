@@ -106,7 +106,7 @@ export default function ImportTransactionalSheetModal({ visible, onClose }: Impo
 
       for (const tab of selectedTabs) {
         setProgress(`Fetching ${tab}...`);
-        const fetchUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&sheet=${tab}`;
+        const fetchUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(tab)}`;
 
         const response = await fetch(fetchUrl);
         if (!response.ok) {
@@ -126,7 +126,8 @@ export default function ImportTransactionalSheetModal({ visible, onClose }: Impo
 
         for (let i = 0; i < rows.length; i++) {
           // Skip first row and last row
-          if (i === 0 || i === rows.length - 1) continue;
+          if (i === 0) continue;
+          if (i === rows.length - 1 && Array.isArray(rows[i]) && rows[i].some((cell: any) => String(cell ?? '').trim().toLowerCase() === 'total')) continue;
 
           const row = rows[i];
           let dateStr = String(row[0] || '').trim();
@@ -225,7 +226,7 @@ export default function ImportTransactionalSheetModal({ visible, onClose }: Impo
   const placeholderColor = colors.textMuted;
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={() => { if (!isLoading) onClose(); }}>
       <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
         <View style={styles.modalOverlay}>
           <KeyboardAvoidingView

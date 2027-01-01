@@ -1,4 +1,4 @@
-import React, { createContext, useState, useContext, useEffect } from 'react';
+import React, { createContext, useState, useContext, useEffect, useCallback, useMemo } from 'react';
 import { useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -57,64 +57,88 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [useCustomCardUI, setUseCustomCardUI] = useState(true);
   const [isReady, setIsReady] = useState(false);
 
-  const loadTheme = async () => {
+  const loadTheme = useCallback(async () => {
     try {
-      const storedTheme = await AsyncStorage.getItem(themeKey);
+      const data = await AsyncStorage.getMany([themeKey, accentKey, CUSTOM_CARD_UI_KEY]);
+      const toWrite: Record<string, string> = {};
+
+      const storedTheme = data[themeKey];
       if (storedTheme !== null) {
         setIsDarkTheme(JSON.parse(storedTheme));
       } else {
         const defaultTheme = systemColorScheme === 'dark' || systemColorScheme == null;
         setIsDarkTheme(defaultTheme);
-        await AsyncStorage.setItem(themeKey, JSON.stringify(defaultTheme));
+        toWrite[themeKey] = JSON.stringify(defaultTheme);
       }
 
-      const storedAccent = await AsyncStorage.getItem(accentKey);
+      const storedAccent = data[accentKey];
       if (storedAccent !== null) {
         setAccentColorState(storedAccent);
       } else {
         setAccentColorState(ACCENT_COLORS[0]);
-        await AsyncStorage.setItem(accentKey, ACCENT_COLORS[0]);
+        toWrite[accentKey] = ACCENT_COLORS[0];
       }
 
-      const storedCustomCardUI = await AsyncStorage.getItem(CUSTOM_CARD_UI_KEY);
+      const storedCustomCardUI = data[CUSTOM_CARD_UI_KEY];
       if (storedCustomCardUI !== null) {
         setUseCustomCardUI(JSON.parse(storedCustomCardUI));
       } else {
         setUseCustomCardUI(true);
-        await AsyncStorage.setItem(CUSTOM_CARD_UI_KEY, JSON.stringify(true));
+        toWrite[CUSTOM_CARD_UI_KEY] = JSON.stringify(true);
+      }
+
+      if (Object.keys(toWrite).length > 0) {
+        await AsyncStorage.setMany(toWrite);
       }
     } catch (e) {
       console.error('Failed to load theme.', e);
     } finally {
       setIsReady(true);
     }
-  };
+  }, [themeKey, accentKey, systemColorScheme]);
 
   useEffect(() => {
     loadTheme();
-  }, [themeKey, accentKey]);
+  }, [loadTheme]);
 
-  const toggleTheme = async () => {
-    const newTheme = !isDarkTheme;
-    setIsDarkTheme(newTheme);
-    await AsyncStorage.setItem(themeKey, JSON.stringify(newTheme));
-  };
+  const toggleTheme = useCallback(async () => {
+    setIsDarkTheme(prev => {
+      const newTheme = !prev;
+      AsyncStorage.setItem(themeKey, JSON.stringify(newTheme)).catch(console.warn);
+      return newTheme;
+    });
+  }, [themeKey]);
 
-  const setAccentColor = async (color: string) => {
+  const setAccentColor = useCallback(async (color: string) => {
     setAccentColorState(color);
     await AsyncStorage.setItem(accentKey, color);
-  };
+  }, [accentKey]);
 
-  const toggleCustomCardUI = async () => {
-    const newVal = !useCustomCardUI;
-    setUseCustomCardUI(newVal);
-    await AsyncStorage.setItem(CUSTOM_CARD_UI_KEY, JSON.stringify(newVal));
-  };
+  const toggleCustomCardUI = useCallback(async () => {
+    setUseCustomCardUI(prev => {
+      const newVal = !prev;
+      AsyncStorage.setItem(CUSTOM_CARD_UI_KEY, JSON.stringify(newVal)).catch(console.warn);
+      return newVal;
+    });
+  }, []);
+
+  const contextValue = useMemo(
+    () => ({
+      isDarkTheme,
+      accentColor,
+      toggleTheme,
+      setAccentColor,
+      refreshTheme: loadTheme,
+      useCustomCardUI,
+      toggleCustomCardUI,
+    }),
+    [isDarkTheme, accentColor, toggleTheme, setAccentColor, loadTheme, useCustomCardUI, toggleCustomCardUI]
+  );
 
   if (!isReady) return null;
 
   return (
-    <ThemeContext.Provider value={{ isDarkTheme, accentColor, toggleTheme, setAccentColor, refreshTheme: loadTheme, useCustomCardUI, toggleCustomCardUI }}>
+    <ThemeContext.Provider value={contextValue}>
       {children}
     </ThemeContext.Provider>
   );

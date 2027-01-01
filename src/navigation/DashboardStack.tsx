@@ -44,7 +44,7 @@ export default function DashboardStack() {
             <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: -20 }}>
               <Ionicons name="card" size={22} color={colors.text} style={{ marginRight: 8 }} />
               <AppText style={{ color: colors.text, fontSize: 18, fontWeight: '600' }}>
-                {route.params.account} Transactions
+                {route.params?.account ?? 'Account'} Transactions
               </AppText>
             </View>
           ),

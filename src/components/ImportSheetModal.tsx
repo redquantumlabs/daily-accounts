@@ -58,7 +58,7 @@ export default function ImportSheetModal({ visible, onClose }: ImportSheetModalP
 
       for (const month of MONTHS) {
         setProgress(`Fetching ${month}...`);
-        const fetchUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&sheet=${month}`;
+        const fetchUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(month)}`;
 
         const response = await fetch(fetchUrl);
         if (!response.ok) {
@@ -179,7 +179,7 @@ export default function ImportSheetModal({ visible, onClose }: ImportSheetModalP
   const placeholderColor = colors.textMuted;
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={() => { if (!isLoading) onClose(); }}>
       <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
         <View style={styles.modalOverlay}>
           <KeyboardAvoidingView

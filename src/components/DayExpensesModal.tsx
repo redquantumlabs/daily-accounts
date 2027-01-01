@@ -17,7 +17,13 @@ export default function DayExpensesModal({ visible, onClose, selectedDate, isHid
   const colors = useThemeColors();
   const { isDarkTheme } = useThemeContext();
 
-  const formattedDate = selectedDate ? new Date(selectedDate).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) : '';
+  const formattedDate = selectedDate
+    ? (() => {
+        const [y, m, d] = selectedDate.split('-').map(Number);
+        const dateObj = !isNaN(y) && !isNaN(m) && !isNaN(d) ? new Date(y, m - 1, d) : new Date(selectedDate);
+        return dateObj.toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+      })()
+    : '';
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>

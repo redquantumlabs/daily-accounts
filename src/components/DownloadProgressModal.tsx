@@ -12,11 +12,13 @@ import { useThemeColors } from '../hooks/useThemeColors';
 interface DownloadProgressModalProps {
   visible: boolean;
   message?: string;
+  progress?: number | null;
 }
 
 export default function DownloadProgressModal({
   visible,
   message = 'Generating PDF report…',
+  progress = null,
 }: DownloadProgressModalProps) {
   const colors = useThemeColors();
 
@@ -165,21 +167,41 @@ export default function DownloadProgressModal({
             {message}
           </AppText>
 
-          {/* Animated dots row */}
-          <View style={styles.dotsRow}>
-            {[dot1, dot2, dot3].map((dot, i) => (
-              <Animated.View
-                key={i}
-                style={[
-                  styles.dot,
-                  {
-                    backgroundColor: colors.primary,
-                    opacity: dot,
-                  },
-                ]}
-              />
-            ))}
-          </View>
+          {/* Progress bar + percentage (when progress is provided) */}
+          {typeof progress === 'number' ? (
+            <View style={styles.progressSection}>
+              <View style={[styles.progressTrack, { backgroundColor: `${colors.primary}28` }]}>
+                <View
+                  style={[
+                    styles.progressFill,
+                    {
+                      backgroundColor: colors.primary,
+                      width: `${Math.min(100, Math.max(0, Math.round(progress)))}%`,
+                    },
+                  ]}
+                />
+              </View>
+              <AppText style={[styles.progressText, { color: colors.primary }]}>
+                {Math.min(100, Math.max(0, Math.round(progress)))}%
+              </AppText>
+            </View>
+          ) : (
+            /* Animated dots row */
+            <View style={styles.dotsRow}>
+              {[dot1, dot2, dot3].map((dot, i) => (
+                <Animated.View
+                  key={i}
+                  style={[
+                    styles.dot,
+                    {
+                      backgroundColor: colors.primary,
+                      opacity: dot,
+                    },
+                  ]}
+                />
+              ))}
+            </View>
+          )}
 
           {/* Hint */}
           <AppText style={[styles.hint, { color: colors.textMuted ?? colors.text }]}>
@@ -241,6 +263,26 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     marginBottom: 20,
     opacity: 0.75,
+  },
+  progressSection: {
+    width: '100%',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  progressTrack: {
+    width: '100%',
+    height: 8,
+    borderRadius: 4,
+    overflow: 'hidden',
+    marginBottom: 8,
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 4,
+  },
+  progressText: {
+    fontSize: 15,
+    fontWeight: '700',
   },
   dotsRow: {
     flexDirection: 'row',

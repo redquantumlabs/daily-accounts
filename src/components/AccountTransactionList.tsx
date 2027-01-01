@@ -181,7 +181,9 @@ const TransactionListItem = React.memo(({
     prevProps.isReorderMode === nextProps.isReorderMode &&
     prevProps.currency === nextProps.currency &&
     prevProps.accountFilter === nextProps.accountFilter &&
-    prevProps.isAmountsVisible === nextProps.isAmountsVisible
+    prevProps.isAmountsVisible === nextProps.isAmountsVisible &&
+    prevProps.multiTxDates === nextProps.multiTxDates &&
+    prevProps.colors === nextProps.colors
   );
 });
 
@@ -215,6 +217,8 @@ export default function AccountTransactionList({ accountFilter }: AccountTransac
   const [selectedMonths, setSelectedMonths] = useState<number[]>([]);
   const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState<number | null>(null);
+  const [downloadMessage, setDownloadMessage] = useState('Generating account PDF report…');
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteProgress, setDeleteProgress] = useState<number | null>(null);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -322,7 +326,7 @@ export default function AccountTransactionList({ accountFilter }: AccountTransac
             {
               text: "OK",
               onPress: () => {
-                setFlatDataState([...filteredTransactions]);
+                setFlatDataState([...derivedFiltered]);
                 draggedItemDateRef.current = null;
               }
             }
@@ -454,12 +458,15 @@ export default function AccountTransactionList({ accountFilter }: AccountTransac
 
   const handleDownloadPDF = async () => {
     try {
+      const baseFileName = `Account_${accountFilter || 'All Accounts'}`;
       setIsDownloading(true);
+      setDownloadProgress(10);
+      setDownloadMessage(`Preparing ${baseFileName}…`);
+
       const html = generateAccountTransactionsPDFHTML(
         [{ accountName: accountFilter || 'All Accounts', transactions: filteredTransactions }],
         currency
       );
-      const baseFileName = `Account_${accountFilter || 'All Accounts'}`;
       const options = {
         html,
         fileName: baseFileName,
@@ -467,6 +474,8 @@ export default function AccountTransactionList({ accountFilter }: AccountTransac
         base64: true
       };
 
+      setDownloadProgress(35);
+      setDownloadMessage(`Generating ${baseFileName}…`);
       const file = await generatePDF(options);
 
       if (!file.filePath || !file.base64) {
@@ -474,6 +483,8 @@ export default function AccountTransactionList({ accountFilter }: AccountTransac
       }
 
       if (downloadPathUri) {
+        setDownloadProgress(75);
+        setDownloadMessage(`Saving ${baseFileName}…`);
         const fullFileName = `${baseFileName}.pdf`;
         const fileUriString = downloadPathUri + '%2F' + encodeURIComponent(fullFileName);
 
@@ -487,21 +498,30 @@ export default function AccountTransactionList({ accountFilter }: AccountTransac
         });
         await SAF.writeFile(fileUri.uri, file.base64, { encoding: 'base64' });
 
+        setDownloadProgress(100);
+        setDownloadMessage('Completed!');
+
         if (notifee) {
-          await notifee.displayNotification({ title: "Download Complete", body: `${accountFilter} saved.`, android: { channelId: 'daily_accounts', showTimestamp: true, smallIcon: 'ic_notification', largeIcon: 'ic_launcher', circularLargeIcon: true } });
+          await notifee.displayNotification({ title: "Download Complete", body: `${accountFilter || 'All Accounts'} saved.`, android: { channelId: 'daily_accounts', showTimestamp: true, smallIcon: 'ic_notification', largeIcon: 'ic_launcher', circularLargeIcon: true } });
         }
         showAlert('Success', 'PDF saved successfully.');
       } else {
+        setDownloadProgress(85);
+        setDownloadMessage('Opening share menu…');
         await Share.open({
-          url: "file://${file.filePath}",
+          url: `file://${file.filePath}`,
           type: 'application/pdf',
           title: 'Share PDF'
         });
+        setDownloadProgress(100);
+        setDownloadMessage('Completed!');
       }
     } catch (error) {
       showAlert('Error', 'Failed to generate or save PDF report.' + error);
     } finally {
       setIsDownloading(false);
+      setDownloadProgress(null);
+      setDownloadMessage('Generating account PDF report…');
     }
   };
 
@@ -628,7 +648,11 @@ export default function AccountTransactionList({ accountFilter }: AccountTransac
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <DownloadProgressModal visible={isDownloading} message="Generating account PDF report…" />
+      <DownloadProgressModal
+        visible={isDownloading}
+        message={downloadMessage}
+        progress={downloadProgress}
+      />
       <DraggableFlatList
         data={flatDataState}
         keyExtractor={item => item.id}
