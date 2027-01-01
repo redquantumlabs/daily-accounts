@@ -88,17 +88,20 @@ export default function BudgetScreen({ navigation }: any) {
     }
 
     try {
+      Keyboard.dismiss();
       await updateBudgets(m, y, selectedYear);
       setSuccess(`Budgets saved for ${selectedYear}!`);
       if (goBackTimerRef.current) clearTimeout(goBackTimerRef.current);
-      goBackTimerRef.current = setTimeout(() => navigation.goBack(), 1500);
+      goBackTimerRef.current = setTimeout(() => {
+        Keyboard.dismiss();
+        navigation.goBack();
+      }, 1500);
     } catch (e) {
       setError('Failed to save budgets.');
     }
   };
 
   return (
-    <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
       <KeyboardAvoidingView 
         style={[styles.container, { backgroundColor: colors.background }]}
       >
@@ -236,7 +239,6 @@ export default function BudgetScreen({ navigation }: any) {
           </TouchableOpacity>
         </Modal>
       </KeyboardAvoidingView>
-    </TouchableWithoutFeedback>
   );
 }
 

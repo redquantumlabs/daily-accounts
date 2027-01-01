@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useThemeColors } from '../hooks/useThemeColors';
 import { View, StyleSheet, Switch, TouchableOpacity, ScrollView, ActivityIndicator, Modal } from 'react-native';
+import { TouchableOpacity as GHTouchableOpacity } from 'react-native-gesture-handler';
 import AppText from '../components/AppText';
 import { useThemeContext, ACCENT_COLORS } from '../context/ThemeContext';
 import { useAuthContext } from '../context/AuthContext';
@@ -354,44 +355,48 @@ export default function SettingsScreen({ navigation }: any) {
           />
         </View>
         <View style={styles.divider} />
-        <TouchableOpacity
+        <GHTouchableOpacity
           style={styles.row}
           onPress={() => handleNav('Budget')}
+          activeOpacity={0.7}
         >
           <View style={styles.rowLeft}>
             <Ionicons name="wallet-outline" size={22} color={colors.primary} style={styles.icon} />
             <AppText style={[styles.text, { color: colors.text }]}>Budget</AppText>
           </View>
           <Ionicons name="chevron-forward" size={20} color={colors.text} />
-        </TouchableOpacity>
+        </GHTouchableOpacity>
         <View style={styles.divider} />
 
-        <TouchableOpacity
+        <GHTouchableOpacity
           style={styles.row}
           onPress={() => handleNav('Categories')}
+          activeOpacity={0.7}
         >
           <View style={styles.rowLeft}>
             <Ionicons name="pricetag-outline" size={22} color={colors.primary} style={styles.icon} />
             <AppText style={[styles.text, { color: colors.text }]}>Manage Categories</AppText>
           </View>
           <Ionicons name="chevron-forward" size={20} color={colors.text} />
-        </TouchableOpacity>
+        </GHTouchableOpacity>
 
         <View style={styles.divider} />
-        <TouchableOpacity
+        <GHTouchableOpacity
           style={styles.row}
           onPress={() => handleNav('PaymentModes')}
+          activeOpacity={0.7}
         >
           <View style={styles.rowLeft}>
             <Ionicons name="card-outline" size={22} color={colors.primary} style={styles.icon} />
             <AppText style={[styles.text, { color: colors.text }]}>Payment Modes</AppText>
           </View>
           <Ionicons name="chevron-forward" size={20} color={colors.text} />
-        </TouchableOpacity>
+        </GHTouchableOpacity>
         <View style={styles.divider} />
-        <TouchableOpacity
+        <GHTouchableOpacity
           style={styles.row}
           onPress={() => handleNav('AnalyticsChartSettings')}
+          activeOpacity={0.7}
         >
           <View style={styles.rowLeft}>
             <Ionicons name="bar-chart-outline" size={22} color={colors.primary} style={styles.icon} />
@@ -401,7 +406,7 @@ export default function SettingsScreen({ navigation }: any) {
             <AppText style={{ color: colors.text, fontSize: 14, marginRight: 8, opacity: 0.7 }}>{analyticsChartType}</AppText>
             <Ionicons name="chevron-forward" size={20} color={colors.text} />
           </View>
-        </TouchableOpacity>
+        </GHTouchableOpacity>
         <View style={styles.divider} />
         <TouchableOpacity
           style={styles.row}

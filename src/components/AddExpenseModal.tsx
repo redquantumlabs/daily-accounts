@@ -98,6 +98,7 @@ export default function AddExpenseModal({ visible, onClose, expenseToEdit }: Add
       } else {
         await addExpense(Number(amount), description, date, categoryId, paymentModeId);
       }
+      Keyboard.dismiss();
       onClose();
     } catch (e: any) {
       showAlert('Error', e.message || 'Failed to save expense.');

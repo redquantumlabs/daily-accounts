@@ -90,6 +90,7 @@ export default function AddTransactionModal({ visible, onClose, transactionToEdi
       } else {
         await addTransaction(Number(amount), description, date, type!, account!);
       }
+      Keyboard.dismiss();
       onClose();
     } catch (e: any) {
       showAlert('Error', e.message || 'Failed to save transaction.');
