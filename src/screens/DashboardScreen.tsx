@@ -1688,8 +1688,8 @@ export default function DashboardScreen({ navigation }: any) {
                     {item.isLocked || itemBudget <= 0
                       ? ''
                       : isHidden
-                        ? '••%'
-                        : `${Math.round((item.amount / itemBudget) * 100)}%`}
+                        ? '•••%'
+                        : `${((item.amount / itemBudget) * 100).toFixed(2).padStart(5, '0')}%`}
                   </AppText>
                 )}
               </View>
