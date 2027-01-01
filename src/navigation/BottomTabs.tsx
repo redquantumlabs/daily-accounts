@@ -17,6 +17,7 @@ export default function BottomTabs() {
 
   return (
     <Tab.Navigator
+      detachInactiveScreens={false}
       screenOptions={({ route }) => ({
         headerStyle: {
           backgroundColor: colors.card,

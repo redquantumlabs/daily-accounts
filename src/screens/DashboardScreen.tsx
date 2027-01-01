@@ -163,12 +163,24 @@ const MonthlySpendingCalendar = React.memo(({ expenses, selectedMonth, selectedY
         </View>
       </View>
       <View style={{ position: 'relative' }}>
-        <TouchableOpacity style={{ position: 'absolute', top: -4, left: -4, padding: 4, zIndex: 10 }} onPress={onPrevMonth}>
+        <GHTouchableOpacity
+          containerStyle={{ position: 'absolute', top: -4, left: -4, zIndex: 10 }}
+          style={{ padding: 4 }}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          activeOpacity={0.6}
+          onPress={onPrevMonth}
+        >
           <Ionicons name="chevron-back" size={16} color="#FFF" />
-        </TouchableOpacity>
-        <TouchableOpacity style={{ position: 'absolute', top: -4, right: -4, padding: 4, zIndex: 10 }} onPress={onNextMonth}>
+        </GHTouchableOpacity>
+        <GHTouchableOpacity
+          containerStyle={{ position: 'absolute', top: -4, right: -4, zIndex: 10 }}
+          style={{ padding: 4 }}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          activeOpacity={0.6}
+          onPress={onNextMonth}
+        >
           <Ionicons name="chevron-forward" size={16} color="#FFF" />
-        </TouchableOpacity>
+        </GHTouchableOpacity>
         <View style={{ flexDirection: 'row', marginBottom: 8 }}>
           {daysOfWeek.map((d, i) => (
             <AppText key={i} style={{ flex: 1, textAlign: 'center', fontSize: 12, color: 'rgba(255,255,255,0.8)', fontWeight: '600' }}>
@@ -265,12 +277,24 @@ const YearlySpendingCalendar = React.memo(({ expenses, selectedYear, colors, onM
         </View>
       </View>
       <View style={{ position: 'relative' }}>
-        <TouchableOpacity style={{ position: 'absolute', top: -4, left: -4, padding: 4, zIndex: 10 }} onPress={onPrevYear}>
+        <GHTouchableOpacity
+          containerStyle={{ position: 'absolute', top: -4, left: -4, zIndex: 10 }}
+          style={{ padding: 4 }}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          activeOpacity={0.6}
+          onPress={onPrevYear}
+        >
           <Ionicons name="chevron-back" size={16} color="#FFF" />
-        </TouchableOpacity>
-        <TouchableOpacity style={{ position: 'absolute', top: -4, right: -4, padding: 4, zIndex: 10 }} onPress={onNextYear}>
+        </GHTouchableOpacity>
+        <GHTouchableOpacity
+          containerStyle={{ position: 'absolute', top: -4, right: -4, zIndex: 10 }}
+          style={{ padding: 4 }}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          activeOpacity={0.6}
+          onPress={onNextYear}
+        >
           <Ionicons name="chevron-forward" size={16} color="#FFF" />
-        </TouchableOpacity>
+        </GHTouchableOpacity>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 24 }}>
           {gridCells}
         </View>
@@ -1493,12 +1517,12 @@ export default function DashboardScreen({ navigation }: any) {
 
       {(onPrev || onNext) && (
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, paddingHorizontal: 4 }}>
-          <TouchableOpacity onPress={onPrev} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+          <GHTouchableOpacity onPress={onPrev} activeOpacity={0.6} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
             <Ionicons name="chevron-back" size={20} color="#FFF" />
-          </TouchableOpacity>
-          <TouchableOpacity onPress={onNext} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+          </GHTouchableOpacity>
+          <GHTouchableOpacity onPress={onNext} activeOpacity={0.6} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
             <Ionicons name="chevron-forward" size={20} color="#FFF" />
-          </TouchableOpacity>
+          </GHTouchableOpacity>
         </View>
       )}
 
@@ -1771,23 +1795,23 @@ export default function DashboardScreen({ navigation }: any) {
     return <View>{elements}</View>;
   };
 
-  const handlePrevMonth = () => {
+  const handlePrevMonth = useCallback(() => {
     if (selectedMonth === 0) {
       setSelectedMonth(11);
-      setSelectedYear(selectedYear - 1);
+      setSelectedYear(prev => prev - 1);
     } else {
-      setSelectedMonth(selectedMonth - 1);
+      setSelectedMonth(prev => prev - 1);
     }
-  };
+  }, [selectedMonth]);
 
-  const handleNextMonth = () => {
+  const handleNextMonth = useCallback(() => {
     if (selectedMonth === 11) {
       setSelectedMonth(0);
-      setSelectedYear(selectedYear + 1);
+      setSelectedYear(prev => prev + 1);
     } else {
-      setSelectedMonth(selectedMonth + 1);
+      setSelectedMonth(prev => prev + 1);
     }
-  };
+  }, [selectedMonth]);
 
   const handleDayPress = (day: number, total: number) => {
     if (total > 0) {
@@ -1808,27 +1832,27 @@ export default function DashboardScreen({ navigation }: any) {
     }
   };
 
-  const handlePrevWeek = () => {
+  const handlePrevWeek = useCallback(() => {
     setWeekOffset(prev => prev - 1);
-  };
+  }, []);
 
-  const handleNextWeek = () => {
+  const handleNextWeek = useCallback(() => {
     setWeekOffset(prev => prev + 1);
-  };
+  }, []);
 
-  const handlePrevYear = () => {
-    setSelectedYear(selectedYear - 1);
-  };
+  const handlePrevYear = useCallback(() => {
+    setSelectedYear(prev => prev - 1);
+  }, []);
 
-  const handleNextYear = () => {
-    setSelectedYear(selectedYear + 1);
-  };
+  const handleNextYear = useCallback(() => {
+    setSelectedYear(prev => prev + 1);
+  }, []);
 
   const renderContent = () => {
     return (
-      <View style={{ flex: 1 }}>
+      <View collapsable={false} style={{ flex: 1 }}>
         {/* Accounts View */}
-        <View style={[{ flex: 1 }, activeView !== 'accounts' && { display: 'none' }]}>
+        <View collapsable={false} style={[{ flex: 1 }, activeView !== 'accounts' && { display: 'none' }]}>
           {visitedViews.accounts && (
             <View style={{ flex: 1 }}>
               <DownloadProgressModal visible={isDownloading} message="Generating PDF report…" />
@@ -1944,7 +1968,7 @@ export default function DashboardScreen({ navigation }: any) {
         </View>
 
         {/* Income View */}
-        <View style={[{ flex: 1 }, activeView !== 'income' && { display: 'none' }]}>
+        <View collapsable={false} style={[{ flex: 1 }, activeView !== 'income' && { display: 'none' }]}>
           {visitedViews.income && (
             <View style={{ flex: 1 }}>
               <View style={[styles.incomeYearSelectorContainer, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
@@ -2258,7 +2282,7 @@ export default function DashboardScreen({ navigation }: any) {
         </View>
 
         {/* Expenses View */}
-        <View style={[{ flex: 1 }, activeView !== 'expenses' && { display: 'none' }]}>
+        <View collapsable={false} style={[{ flex: 1 }, activeView !== 'expenses' && { display: 'none' }]}>
           {visitedViews.expenses && (
             <View style={{ flex: 1 }}>
               <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingTop: 0 }}>

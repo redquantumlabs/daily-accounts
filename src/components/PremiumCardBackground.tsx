@@ -49,7 +49,7 @@ export default function PremiumCardBackground({ children, color, customGradient,
         style={styles.gradient}
       >
         {/* Abstract SVG Waves Overlay */}
-        <View style={[StyleSheet.absoluteFill, variant === 'reversed' && { transform: [{ scaleX: -1 }] }]}>
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, variant === 'reversed' && { transform: [{ scaleX: -1 }] }]}>
           <Svg height="100%" width="100%" viewBox="0 0 400 200" preserveAspectRatio="none">
             {/* Bottom flowing waves */}
             <Path d="M-50 250 C 100 100, 200 300, 450 50" stroke="rgba(255,255,255,0.25)" strokeWidth="1" fill="none" />
