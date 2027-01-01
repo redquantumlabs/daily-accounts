@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useThemeColors } from '../hooks/useThemeColors';
 import { View, StyleSheet, Modal, TouchableOpacity, StatusBar } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AppText from '../components/AppText';
 import { useThemeContext } from '../context/ThemeContext';
+import { useExpenseContext } from '../context/ExpenseContext';
+import { formatAmount } from '../utils/format';
 import ExpenseList from './ExpenseList';
 
 interface MonthExpensesModalProps {
@@ -17,12 +19,28 @@ interface MonthExpensesModalProps {
 export default function MonthExpensesModal({ visible, onClose, selectedMonth, selectedYear, isHidden }: MonthExpensesModalProps) {
   const colors = useThemeColors();
   const { isDarkTheme } = useThemeContext();
+  const { expenses, currency } = useExpenseContext();
 
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   
   const formattedDate = (selectedMonth !== null && selectedYear !== null) 
     ? `${MONTHS[selectedMonth]} ${selectedYear}`
     : '';
+
+  const { monthTotal, monthCount } = useMemo(() => {
+    if (selectedMonth === null || selectedYear === null) return { monthTotal: 0, monthCount: 0 };
+    let total = 0;
+    let count = 0;
+    for (let i = 0; i < expenses.length; i++) {
+      const exp = expenses[i];
+      const d = new Date(exp.date);
+      if (d.getMonth() === selectedMonth && d.getFullYear() === selectedYear) {
+        total += exp.amount;
+        count++;
+      }
+    }
+    return { monthTotal: total, monthCount: count };
+  }, [expenses, selectedMonth, selectedYear]);
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
@@ -34,6 +52,17 @@ export default function MonthExpensesModal({ visible, onClose, selectedMonth, se
             <AppText style={{ color: colors.primary, fontSize: 16, fontWeight: 'bold' }}>Close</AppText>
           </TouchableOpacity>
         </View>
+
+        {selectedMonth !== null && selectedYear !== null && (
+          <View style={[styles.totalBar, { backgroundColor: colors.card, borderBottomColor: isDarkTheme ? '#333' : '#eee' }]}>
+            <AppText style={[styles.totalLabel, { color: colors.textMuted }]}>
+              Total ({monthCount})
+            </AppText>
+            <AppText style={[styles.totalAmount, { color: '#ff4444' }]}>
+              {isHidden ? '••••••' : `-${currency}${formatAmount(monthTotal)}`}
+            </AppText>
+          </View>
+        )}
 
         <View style={{ flex: 1 }}>
           {(selectedMonth !== null && selectedYear !== null) ? (
@@ -70,5 +99,21 @@ const styles = StyleSheet.create({
     padding: 5,
     minWidth: 50,
     alignItems: 'flex-end'
+  },
+  totalBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+  },
+  totalLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  totalAmount: {
+    fontSize: 16,
+    fontWeight: 'bold',
   },
 });
