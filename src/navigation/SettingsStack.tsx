@@ -14,6 +14,7 @@ import PaymentModesScreen from '../screens/PaymentModesScreen';
 import ManageAccountsScreen from '../screens/ManageAccountsScreen';
 import AnalyticsChartSettingsScreen from '../screens/AnalyticsChartSettingsScreen';
 import FlipCardSettingsScreen from '../screens/FlipCardSettingsScreen';
+import GoogleSheetsSyncScreen from '../screens/GoogleSheetsSyncScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -151,6 +152,18 @@ export default function SettingsStack() {
             <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: -20 }}>
               <Ionicons name="swap-horizontal" size={22} color={colors.text} style={{ marginRight: 8 }} />
               <AppText style={{ color: colors.text, fontSize: 18, fontWeight: '600' }}>Flip Cards</AppText>
+            </View>
+          )
+        }}
+      />
+      <Stack.Screen
+        name="GoogleSheetsSync"
+        component={GoogleSheetsSyncScreen}
+        options={{
+          headerTitle: () => (
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: -20 }}>
+              <Ionicons name="sync" size={22} color={colors.text} style={{ marginRight: 8 }} />
+              <AppText style={{ color: colors.text, fontSize: 18, fontWeight: '600' }}>Google Sheet Sync</AppText>
             </View>
           )
         }}
