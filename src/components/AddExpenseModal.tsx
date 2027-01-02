@@ -21,7 +21,7 @@ export default function AddExpenseModal({ visible, onClose, expenseToEdit }: Add
   const { showAlert } = useAlert();
   const colors = useThemeColors();
   const { isDarkTheme } = useThemeContext();
-  const { addExpense, updateExpense, deleteExpense, addSubCategory, categories, paymentModes } = useExpenseContext();
+  const { addExpense, updateExpense, deleteExpense, categories, paymentModes } = useExpenseContext();
   const insets = useSafeAreaInsets();
 
   const [amount, setAmount] = useState('');
@@ -38,9 +38,6 @@ export default function AddExpenseModal({ visible, onClose, expenseToEdit }: Add
   const [paymentModeError, setPaymentModeError] = useState('');
   const [showAddCategory, setShowAddCategory] = useState(false);
   const [showAddPaymentMode, setShowAddPaymentMode] = useState(false);
-  const [isAddingSubCategory, setIsAddingSubCategory] = useState(false);
-  const [newSubCategoryName, setNewSubCategoryName] = useState('');
-  const [newSubCategoryError, setNewSubCategoryError] = useState('');
 
   const selectedCategory = categories.find(c => c.id === categoryId);
   const subCategories = selectedCategory?.subCategories || [];
@@ -51,7 +48,6 @@ export default function AddExpenseModal({ visible, onClose, expenseToEdit }: Add
     setCategoryError('');
     setSubCategoryError('');
     setPaymentModeError('');
-    setNewSubCategoryError('');
   };
 
   // Use effect to populate fields when editing
@@ -72,25 +68,9 @@ export default function AddExpenseModal({ visible, onClose, expenseToEdit }: Add
         setSubCategoryId(undefined);
         setPaymentModeId(undefined);
       }
-      setIsAddingSubCategory(false);
-      setNewSubCategoryName('');
       clearErrors();
     }
   }, [visible, expenseToEdit]);
-
-  const handleQuickAddSubCategory = async () => {
-    if (!categoryId) return;
-    setNewSubCategoryError('');
-    try {
-      const created = await addSubCategory(categoryId, newSubCategoryName);
-      setSubCategoryId(created.id);
-      setSubCategoryError('');
-      setNewSubCategoryName('');
-      setIsAddingSubCategory(false);
-    } catch (e: any) {
-      setNewSubCategoryError(e.message || 'Failed to add sub-category.');
-    }
-  };
 
   const placeholderColor = colors.textMuted;
 
@@ -117,7 +97,7 @@ export default function AddExpenseModal({ visible, onClose, expenseToEdit }: Add
       if (!isValidSubCategory) {
         setSubCategoryError(
           catSubs.length === 0
-            ? 'Please add and select a sub-category.'
+            ? 'No sub-categories found. Add one in Manage Categories.'
             : 'Please select a sub-category.'
         );
         hasError = true;
@@ -251,9 +231,6 @@ export default function AddExpenseModal({ visible, onClose, expenseToEdit }: Add
                         setCategoryId(cat.id);
                         setSubCategoryId(undefined);
                         setSubCategoryError('');
-                        setIsAddingSubCategory(false);
-                        setNewSubCategoryName('');
-                        setNewSubCategoryError('');
                       }
                       setCategoryError('');
                     }}
@@ -278,59 +255,33 @@ export default function AddExpenseModal({ visible, onClose, expenseToEdit }: Add
             {selectedCategory && (
               <View style={styles.inputWrapper}>
                 <AppText style={styles.label}>Sub-Category *</AppText>
-                <ScrollView keyboardShouldPersistTaps="handled" horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll} contentContainerStyle={{ flexDirection: 'row', alignItems: 'center' }}>
-                  {subCategories.map((sc) => {
-                    const isSelected = subCategoryId === sc.id;
-                    return (
-                      <TouchableOpacity
-                        key={sc.id}
-                        style={[
-                          styles.categoryChip,
-                          {
-                            backgroundColor: isSelected ? selectedCategory.color : colors.surface,
-                            borderWidth: isSelected ? 0 : 1,
-                            borderColor: colors.border,
-                          }
-                        ]}
-                        onPress={() => { setSubCategoryId(sc.id); setSubCategoryError(''); }}
-                      >
-                        <AppText style={{ color: isSelected ? '#fff' : colors.text, fontWeight: '600' }}>{sc.name}</AppText>
-                      </TouchableOpacity>
-                    );
-                  })}
-                  <TouchableOpacity
-                    style={[styles.categoryChip, { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.primary, borderStyle: 'dashed' }]}
-                    onPress={() => {
-                      setIsAddingSubCategory(prev => !prev);
-                      setNewSubCategoryError('');
-                    }}
-                  >
-                    <Ionicons name={isAddingSubCategory ? 'close' : 'add'} size={16} color={colors.primary} style={{ marginRight: 4 }} />
-                    <AppText style={{ color: colors.primary, fontWeight: '600' }}>
-                      {isAddingSubCategory ? 'Cancel' : 'Add New'}
-                    </AppText>
-                  </TouchableOpacity>
-                </ScrollView>
-                {isAddingSubCategory && (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}>
-                    <TextInput
-                      style={[styles.input, { flex: 1, height: 44, marginRight: 8, backgroundColor: colors.surface, color: colors.text, borderColor: colors.border }]}
-                      placeholder={`New ${selectedCategory.name} sub-category`}
-                      placeholderTextColor={placeholderColor}
-                      value={newSubCategoryName}
-                      onChangeText={(text) => { setNewSubCategoryName(text); setNewSubCategoryError(''); }}
-                      onSubmitEditing={handleQuickAddSubCategory}
-                      returnKeyType="done"
-                    />
-                    <TouchableOpacity
-                      style={{ height: 44, paddingHorizontal: 14, borderRadius: 12, backgroundColor: colors.primary, justifyContent: 'center', alignItems: 'center' }}
-                      onPress={handleQuickAddSubCategory}
-                    >
-                      <AppText style={{ color: '#fff', fontWeight: 'bold' }}>Add</AppText>
-                    </TouchableOpacity>
-                  </View>
+                {subCategories.length > 0 ? (
+                  <ScrollView keyboardShouldPersistTaps="handled" horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll} contentContainerStyle={{ flexDirection: 'row', alignItems: 'center' }}>
+                    {subCategories.map((sc) => {
+                      const isSelected = subCategoryId === sc.id;
+                      return (
+                        <TouchableOpacity
+                          key={sc.id}
+                          style={[
+                            styles.categoryChip,
+                            {
+                              backgroundColor: isSelected ? selectedCategory.color : colors.surface,
+                              borderWidth: isSelected ? 0 : 1,
+                              borderColor: colors.border,
+                            }
+                          ]}
+                          onPress={() => { setSubCategoryId(sc.id); setSubCategoryError(''); }}
+                        >
+                          <AppText style={{ color: isSelected ? '#fff' : colors.text, fontWeight: '600' }}>{sc.name}</AppText>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                ) : (
+                  <AppText style={{ fontSize: 13, color: colors.textMuted, fontStyle: 'italic', marginLeft: 4 }}>
+                    No sub-categories available. Add one in Manage Categories.
+                  </AppText>
                 )}
-                {newSubCategoryError ? <AppText style={styles.fieldErrorText}>{newSubCategoryError}</AppText> : null}
                 {subCategoryError ? <AppText style={styles.fieldErrorText}>{subCategoryError}</AppText> : null}
               </View>
             )}
