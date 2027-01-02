@@ -30,6 +30,7 @@ export default function AddCategoryModal({ visible, onClose, categoryToEdit }: A
   const [subCategories, setSubCategories] = useState<SubCategory[]>([]);
   const [subCategoryInput, setSubCategoryInput] = useState('');
   const [subCategoryError, setSubCategoryError] = useState('');
+  const [editingSubCategoryId, setEditingSubCategoryId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [colorPickerVisible, setColorPickerVisible] = useState(false);
   const [iconPickerVisible, setIconPickerVisible] = useState(false);
@@ -49,16 +50,37 @@ export default function AddCategoryModal({ visible, onClose, categoryToEdit }: A
       }
       setSubCategoryInput('');
       setSubCategoryError('');
+      setEditingSubCategoryId(null);
       setError('');
     }
   }, [visible, categoryToEdit]);
 
-  const handleAddSubCategory = () => {
+  const handleAddOrUpdateSubCategory = () => {
     const trimmed = subCategoryInput.trim();
     if (!trimmed) {
       setSubCategoryError('Please enter a sub-category name.');
       return;
     }
+
+    if (editingSubCategoryId) {
+      const exists = subCategories.some(
+        sc => sc.id !== editingSubCategoryId && sc.name.toLowerCase() === trimmed.toLowerCase()
+      );
+      if (exists) {
+        setSubCategoryError('A sub-category with this name already exists.');
+        return;
+      }
+      setSubCategories(prev =>
+        prev
+          .map(sc => (sc.id === editingSubCategoryId ? { ...sc, name: trimmed } : sc))
+          .sort((a, b) => a.name.localeCompare(b.name))
+      );
+      setEditingSubCategoryId(null);
+      setSubCategoryInput('');
+      setSubCategoryError('');
+      return;
+    }
+
     const exists = subCategories.some(sc => sc.name.toLowerCase() === trimmed.toLowerCase());
     if (exists) {
       setSubCategoryError('Sub-category already added.');
@@ -73,7 +95,22 @@ export default function AddCategoryModal({ visible, onClose, categoryToEdit }: A
     setSubCategoryError('');
   };
 
+  const handleEditSubCategory = (sc: SubCategory) => {
+    setEditingSubCategoryId(sc.id);
+    setSubCategoryInput(sc.name);
+    setSubCategoryError('');
+  };
+
+  const handleCancelEditSubCategory = () => {
+    setEditingSubCategoryId(null);
+    setSubCategoryInput('');
+    setSubCategoryError('');
+  };
+
   const handleRemoveSubCategory = (id: string) => {
+    if (editingSubCategoryId === id) {
+      handleCancelEditSubCategory();
+    }
     setSubCategories(prev => prev.filter(sc => sc.id !== id));
   };
 
@@ -110,7 +147,16 @@ export default function AddCategoryModal({ visible, onClose, categoryToEdit }: A
     try {
       let finalSubCategories = subCategories;
       const pendingSub = subCategoryInput.trim();
-      if (pendingSub && !finalSubCategories.some(sc => sc.name.toLowerCase() === pendingSub.toLowerCase())) {
+      if (editingSubCategoryId && pendingSub) {
+        const duplicate = finalSubCategories.some(
+          sc => sc.id !== editingSubCategoryId && sc.name.toLowerCase() === pendingSub.toLowerCase()
+        );
+        if (!duplicate) {
+          finalSubCategories = finalSubCategories.map(sc =>
+            sc.id === editingSubCategoryId ? { ...sc, name: pendingSub } : sc
+          );
+        }
+      } else if (pendingSub && !finalSubCategories.some(sc => sc.name.toLowerCase() === pendingSub.toLowerCase())) {
         finalSubCategories = [
           ...finalSubCategories,
           { id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name: pendingSub },
@@ -223,42 +269,75 @@ export default function AddCategoryModal({ visible, onClose, categoryToEdit }: A
               </View>
 
               <View style={styles.inputWrapper}>
-                <AppText style={styles.label}>Sub-Categories</AppText>
+                <AppText style={styles.label}>
+                  {editingSubCategoryId ? 'Edit Sub-Category' : 'Sub-Categories (Tap to edit)'}
+                </AppText>
                 <View style={styles.subCatInputRow}>
                   <TextInput
-                    style={[styles.input, styles.subCatInput, { backgroundColor: colors.surface, color: colors.text, borderColor: colors.border }]}
-                    placeholder="Add sub-category (e.g. Groceries)"
+                    style={[styles.input, styles.subCatInput, { backgroundColor: colors.surface, color: colors.text, borderColor: editingSubCategoryId ? colors.primary : colors.border }]}
+                    placeholder={editingSubCategoryId ? 'Update sub-category name' : 'Add sub-category (e.g. Groceries)'}
                     placeholderTextColor={placeholderColor}
                     value={subCategoryInput}
                     onChangeText={(text) => { setSubCategoryInput(text); setSubCategoryError(''); }}
-                    onSubmitEditing={handleAddSubCategory}
+                    onSubmitEditing={handleAddOrUpdateSubCategory}
                     returnKeyType="done"
                   />
                   <TouchableOpacity
                     style={[styles.addSubCatBtn, { backgroundColor: colors.primary }]}
-                    onPress={handleAddSubCategory}
+                    onPress={handleAddOrUpdateSubCategory}
                   >
-                    <Ionicons name="add" size={24} color="#fff" />
+                    <Ionicons name={editingSubCategoryId ? 'checkmark' : 'add'} size={24} color="#fff" />
                   </TouchableOpacity>
+                  {editingSubCategoryId && (
+                    <TouchableOpacity
+                      style={[styles.addSubCatBtn, { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, marginLeft: 8 }]}
+                      onPress={handleCancelEditSubCategory}
+                    >
+                      <Ionicons name="close" size={22} color={colors.text} />
+                    </TouchableOpacity>
+                  )}
                 </View>
                 {subCategoryError ? <AppText style={styles.subCatErrorText}>{subCategoryError}</AppText> : null}
                 {subCategories.length > 0 ? (
                   <View style={styles.subCatChipsContainer}>
-                    {subCategories.map((sc) => (
-                      <View
-                        key={sc.id}
-                        style={[styles.subCatChip, { backgroundColor: colors.surface, borderColor: colors.border }]}
-                      >
-                        <AppText style={[styles.subCatChipText, { color: colors.text }]}>{sc.name}</AppText>
-                        <TouchableOpacity
-                          onPress={() => handleRemoveSubCategory(sc.id)}
-                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                          style={{ marginLeft: 6 }}
+                    {subCategories.map((sc) => {
+                      const isEditing = editingSubCategoryId === sc.id;
+                      return (
+                        <View
+                          key={sc.id}
+                          style={[
+                            styles.subCatChip,
+                            {
+                              backgroundColor: isEditing ? `${colors.primary}1F` : colors.surface,
+                              borderColor: isEditing ? colors.primary : colors.border,
+                            },
+                          ]}
                         >
-                          <Ionicons name="close-circle" size={16} color={colors.textMuted} />
-                        </TouchableOpacity>
-                      </View>
-                    ))}
+                          <TouchableOpacity
+                            style={{ flexDirection: 'row', alignItems: 'center' }}
+                            onPress={() => handleEditSubCategory(sc)}
+                            hitSlop={{ top: 4, bottom: 4, left: 4, right: 2 }}
+                          >
+                            <AppText style={[styles.subCatChipText, { color: isEditing ? colors.primary : colors.text }]}>
+                              {sc.name}
+                            </AppText>
+                            <Ionicons
+                              name="pencil-outline"
+                              size={12}
+                              color={isEditing ? colors.primary : colors.textMuted}
+                              style={{ marginLeft: 5 }}
+                            />
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => handleRemoveSubCategory(sc.id)}
+                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                            style={{ marginLeft: 6 }}
+                          >
+                            <Ionicons name="close-circle" size={16} color={colors.textMuted} />
+                          </TouchableOpacity>
+                        </View>
+                      );
+                    })}
                   </View>
                 ) : (
                   <AppText style={[styles.subCatHint, { color: colors.textMuted }]}>
