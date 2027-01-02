@@ -56,6 +56,7 @@ export const generateDashboardPDFHTML = (
 
       const rows = data.expenses.map(exp => {
         const cat = exp.categoryId ? categoryMap.get(exp.categoryId) : undefined;
+        const subCat = cat && exp.subCategoryId ? cat.subCategories?.find(sc => sc.id === exp.subCategoryId) : undefined;
         const mode = exp.paymentModeId ? modeMap.get(exp.paymentModeId) : undefined;
         return `
           <tr>
@@ -63,6 +64,7 @@ export const generateDashboardPDFHTML = (
             <td class="nowrap amount-col debit-text" style="width: 150px;">${formatAmount(exp.amount)}</td>
             <td class="description-col" style="width: 500px;">${escapeHtml(exp.description)}</td>
             <td class="nowrap" style="width: 150px;">${cat ? escapeHtml(cat.name) : ''}</td>
+            <td class="nowrap" style="width: 150px;">${subCat ? escapeHtml(subCat.name) : ''}</td>
             <td class="nowrap" style="width: 150px;">${mode ? escapeHtml(mode.name) : ''}</td>
           </tr>
         `;
@@ -77,10 +79,11 @@ export const generateDashboardPDFHTML = (
               <col style="width: 500px;" />
               <col style="width: 150px;" />
               <col style="width: 150px;" />
+              <col style="width: 150px;" />
             </colgroup>
             <thead>
               <tr style="background-color: transparent;">
-                <th colspan="5" style="border: none; background-color: transparent; text-align: left; padding: 0 0 10px 0;">
+                <th colspan="6" style="border: none; background-color: transparent; text-align: left; padding: 0 0 10px 0;">
                   <div class="header-container">
                     <span style="font-size: 18px; color: #000; font-weight: normal;">Account - ${data.year}</span>
                     <span style="font-size: 18px; color: #000; font-weight: normal;">${data.monthName}</span>
@@ -92,6 +95,7 @@ export const generateDashboardPDFHTML = (
                 <th class="col-header" style="width: 150px;">Amount Spent</th>
                 <th class="col-header" style="width: 500px;">Description</th>
                 <th class="col-header" style="width: 150px;">Category</th>
+                <th class="col-header" style="width: 150px;">Sub-Category</th>
                 <th class="col-header" style="width: 150px;">Payment Mode</th>
               </tr>
             </thead>
@@ -101,6 +105,7 @@ export const generateDashboardPDFHTML = (
                 <td class="nowrap total-label" style="width: 150px;">Total</td>
                 <td class="amount-col total-debit" style="width: 150px;">${formatAmount(data.total)}</td>
                 <td class="description-col total-dashes" style="width: 500px;">---------------------------------------------------------------------------------------------------------</td>
+                <td class="amount-col total-dashes" style="width: 150px;">-------------------------</td>
                 <td class="amount-col total-dashes" style="width: 150px;">-------------------------</td>
                 <td class="amount-col total-dashes" style="width: 150px;">-------------------------</td>
               </tr>
@@ -116,7 +121,7 @@ export const generateDashboardPDFHTML = (
   return `
     <html>
       <head>
-        <meta name="viewport" content="width=1150" />
+        <meta name="viewport" content="width=1300" />
         <style>
           @page { 
             size: letter portrait;
