@@ -599,6 +599,18 @@ export default function SettingsScreen({ navigation }: any) {
           </View>
         )}
         <View style={styles.divider} />
+        <GHTouchableOpacity
+          style={styles.row}
+          onPress={() => handleNav('GoogleSheetsSync')}
+          activeOpacity={0.7}
+        >
+          <View style={styles.rowLeft}>
+            <Ionicons name="sync-outline" size={22} color={colors.primary} style={styles.icon} />
+            <AppText style={[styles.text, { color: colors.text }]}>Google Sheet Sync</AppText>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={colors.text} />
+        </GHTouchableOpacity>
+        <View style={styles.divider} />
         <TouchableOpacity style={styles.row} onPress={() => setIsAutoBackupExpanded(!isAutoBackupExpanded)}>
           <View style={styles.rowLeft}>
             <Ionicons name="cloud-upload-outline" size={22} color={colors.primary} style={styles.icon} />

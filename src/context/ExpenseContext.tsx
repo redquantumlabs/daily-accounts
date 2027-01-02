@@ -112,6 +112,7 @@ interface ExpenseContextType {
   bulkDeletePaymentModes: (ids: string[]) => Promise<void>;
 
   bulkImport: (newExpenses: Expense[], newCategories: Category[], newPaymentModes: PaymentMode[]) => Promise<void>;
+  replaceExpensesForYear: (year: number, nextExpenses: Expense[]) => Promise<void>;
 
   updateCurrency: (newCurrency: string) => Promise<void>;
   updateBudgets: (monthly: number, yearly: number, year?: number) => Promise<void>;
@@ -197,6 +198,7 @@ const ExpenseContext = createContext<ExpenseContextType>({
   deletePaymentMode: async () => {},
   bulkDeletePaymentModes: async () => {},
   bulkImport: async () => {},
+  replaceExpensesForYear: async () => {},
   updateCurrency: async () => {},
   updateBudgets: async () => {},
   toggleShowMonthlyBudget: async () => {},
@@ -1036,7 +1038,13 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     // Merge expenses
     const mergedExpenses = [...expenses];
+    const existingIds = new Set(expenses.map(e => e.id));
     for (const newExp of newExpenses) {
+      // 1. Exact record Sync ID match: skip duplicate
+      if (newExp.id && existingIds.has(newExp.id)) {
+        continue;
+      }
+
       const newExpDateStr = new Date(newExp.date).toDateString();
       const existingIndex = mergedExpenses.findIndex(e => 
         new Date(e.date).toDateString() === newExpDateStr &&
@@ -1052,12 +1060,21 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
       } else {
         // Add new record
         mergedExpenses.push(newExp);
+        if (newExp.id) existingIds.add(newExp.id);
       }
     }
 
     mergedExpenses.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
     setExpenses(mergedExpenses);
     await AsyncStorage.setItem(storageKey, JSON.stringify(mergedExpenses));
+  };
+
+  const replaceExpensesForYear = async (year: number, nextExpenses: Expense[]) => {
+    const kept = expenses.filter(e => parseISOYear(e.date) !== year);
+    const merged = [...kept, ...nextExpenses];
+    merged.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    setExpenses(merged);
+    await AsyncStorage.setItem(storageKey, JSON.stringify(merged));
   };
 
   const updateCurrency = async (newCurrency: string) => {
@@ -1331,6 +1348,7 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
       addCategory, updateCategory, addSubCategory, deleteCategory, bulkDeleteCategories,
       addPaymentMode, updatePaymentMode, deletePaymentMode, bulkDeletePaymentModes,
       bulkImport,
+      replaceExpensesForYear,
       updateCurrency, updateBudgets, toggleShowMonthlyBudget, toggleAmountsVisibility, toggleShowYearlyBudget, toggleShowYearCard, updateAnalyticsChartType, updateChartStyle,
       getCurrentMonthTotal, getPreviousMonthTotal, 
       refreshExpenseData: loadData, isLoading,

@@ -19,6 +19,7 @@ interface TransactionContextType {
   deleteTransaction: (id: string) => Promise<void>;
   bulkDeleteTransactions: (ids: string[]) => Promise<void>;
   bulkImportTransactions: (newTransactions: AccountTransaction[]) => Promise<void>;
+  replaceTransactionsForAccounts: (accountNames: string[], nextTransactions: AccountTransaction[]) => Promise<void>;
   reorderTransactionsByDate: (dateStr: string, reorderedDayTransactions: AccountTransaction[]) => Promise<void>;
   updateAccountOrder: (newOrder: string[]) => Promise<void>;
   addManualAccount: (account: string) => Promise<void>;
@@ -42,6 +43,7 @@ const TransactionContext = createContext<TransactionContextType>({
   deleteTransaction: async () => {},
   bulkDeleteTransactions: async () => {},
   bulkImportTransactions: async () => {},
+  replaceTransactionsForAccounts: async () => {},
   reorderTransactionsByDate: async () => {},
   updateAccountOrder: async () => {},
   addManualAccount: async () => {},
@@ -164,8 +166,14 @@ export const TransactionProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const bulkImportTransactions = async (newTransactions: AccountTransaction[]) => {
     const merged = [...transactions];
     const unmatchedExisting = [...transactions];
+    const existingIds = new Set(transactions.map(t => t.id));
     
     for (const newTx of newTransactions) {
+      // 1. Exact record Sync ID match: skip duplicate
+      if (newTx.id && existingIds.has(newTx.id)) {
+        continue;
+      }
+
       const newTxDateStr = new Date(newTx.date).toDateString();
       const poolIdx = unmatchedExisting.findIndex(e => 
         new Date(e.date).toDateString() === newTxDateStr &&
@@ -179,9 +187,19 @@ export const TransactionProvider: React.FC<{ children: React.ReactNode }> = ({ c
         unmatchedExisting.splice(poolIdx, 1);
       } else {
         merged.push(newTx);
+        if (newTx.id) existingIds.add(newTx.id);
       }
     }
     
+    merged.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    setTransactions(merged);
+    await AsyncStorage.setItem(storageKey, JSON.stringify(merged));
+  };
+
+  const replaceTransactionsForAccounts = async (accountNames: string[], nextTransactions: AccountTransaction[]) => {
+    const accountSet = new Set(accountNames.map(a => a.trim().toLowerCase()));
+    const kept = transactions.filter(t => !accountSet.has(t.account.trim().toLowerCase()));
+    const merged = [...kept, ...nextTransactions];
     merged.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
     setTransactions(merged);
     await AsyncStorage.setItem(storageKey, JSON.stringify(merged));
@@ -329,6 +347,7 @@ export const TransactionProvider: React.FC<{ children: React.ReactNode }> = ({ c
       deleteTransaction,
       bulkDeleteTransactions,
       bulkImportTransactions,
+      replaceTransactionsForAccounts,
       reorderTransactionsByDate,
       updateAccountOrder,
       addManualAccount,
