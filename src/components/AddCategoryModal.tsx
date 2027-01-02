@@ -4,7 +4,7 @@ import { View, TextInput, TouchableOpacity, StyleSheet, Modal, KeyboardAvoidingV
 import AppText from '../components/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemeContext } from '../context/ThemeContext';
-import { useExpenseContext, Category } from '../context/ExpenseContext';
+import { useExpenseContext, Category, SubCategory } from '../context/ExpenseContext';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { PRESET_COLORS, PRESET_ICONS } from '../constants/presets';
 import ColorPickerModal from './ColorPickerModal';
@@ -27,6 +27,9 @@ export default function AddCategoryModal({ visible, onClose, categoryToEdit }: A
   const [name, setName] = useState('');
   const [icon, setIcon] = useState('');
   const [color, setColor] = useState('');
+  const [subCategories, setSubCategories] = useState<SubCategory[]>([]);
+  const [subCategoryInput, setSubCategoryInput] = useState('');
+  const [subCategoryError, setSubCategoryError] = useState('');
   const [error, setError] = useState('');
   const [colorPickerVisible, setColorPickerVisible] = useState(false);
   const [iconPickerVisible, setIconPickerVisible] = useState(false);
@@ -37,14 +40,42 @@ export default function AddCategoryModal({ visible, onClose, categoryToEdit }: A
         setName(categoryToEdit.name);
         setIcon(categoryToEdit.icon);
         setColor(categoryToEdit.color);
+        setSubCategories(categoryToEdit.subCategories ? [...categoryToEdit.subCategories] : []);
       } else {
         setName('');
         setIcon('');
         setColor('');
+        setSubCategories([]);
       }
+      setSubCategoryInput('');
+      setSubCategoryError('');
       setError('');
     }
   }, [visible, categoryToEdit]);
+
+  const handleAddSubCategory = () => {
+    const trimmed = subCategoryInput.trim();
+    if (!trimmed) {
+      setSubCategoryError('Please enter a sub-category name.');
+      return;
+    }
+    const exists = subCategories.some(sc => sc.name.toLowerCase() === trimmed.toLowerCase());
+    if (exists) {
+      setSubCategoryError('Sub-category already added.');
+      return;
+    }
+    const newSub: SubCategory = {
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      name: trimmed,
+    };
+    setSubCategories(prev => [...prev, newSub].sort((a, b) => a.name.localeCompare(b.name)));
+    setSubCategoryInput('');
+    setSubCategoryError('');
+  };
+
+  const handleRemoveSubCategory = (id: string) => {
+    setSubCategories(prev => prev.filter(sc => sc.id !== id));
+  };
 
   const placeholderColor = colors.textMuted;
 
@@ -77,10 +108,19 @@ export default function AddCategoryModal({ visible, onClose, categoryToEdit }: A
     }
 
     try {
+      let finalSubCategories = subCategories;
+      const pendingSub = subCategoryInput.trim();
+      if (pendingSub && !finalSubCategories.some(sc => sc.name.toLowerCase() === pendingSub.toLowerCase())) {
+        finalSubCategories = [
+          ...finalSubCategories,
+          { id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name: pendingSub },
+        ];
+      }
+
       if (categoryToEdit) {
-        await updateCategory(categoryToEdit.id, name, finalIcon, finalColor);
+        await updateCategory(categoryToEdit.id, name, finalIcon, finalColor, finalSubCategories);
       } else {
-        await addCategory(name, finalIcon, finalColor);
+        await addCategory(name, finalIcon, finalColor, finalSubCategories);
       }
       onClose();
     } catch (e: any) {
@@ -180,6 +220,51 @@ export default function AddCategoryModal({ visible, onClose, categoryToEdit }: A
                   </AppText>
                   <Ionicons name="chevron-forward" size={20} color={colors.text} />
                 </TouchableOpacity>
+              </View>
+
+              <View style={styles.inputWrapper}>
+                <AppText style={styles.label}>Sub-Categories</AppText>
+                <View style={styles.subCatInputRow}>
+                  <TextInput
+                    style={[styles.input, styles.subCatInput, { backgroundColor: colors.surface, color: colors.text, borderColor: colors.border }]}
+                    placeholder="Add sub-category (e.g. Groceries)"
+                    placeholderTextColor={placeholderColor}
+                    value={subCategoryInput}
+                    onChangeText={(text) => { setSubCategoryInput(text); setSubCategoryError(''); }}
+                    onSubmitEditing={handleAddSubCategory}
+                    returnKeyType="done"
+                  />
+                  <TouchableOpacity
+                    style={[styles.addSubCatBtn, { backgroundColor: colors.primary }]}
+                    onPress={handleAddSubCategory}
+                  >
+                    <Ionicons name="add" size={24} color="#fff" />
+                  </TouchableOpacity>
+                </View>
+                {subCategoryError ? <AppText style={styles.subCatErrorText}>{subCategoryError}</AppText> : null}
+                {subCategories.length > 0 ? (
+                  <View style={styles.subCatChipsContainer}>
+                    {subCategories.map((sc) => (
+                      <View
+                        key={sc.id}
+                        style={[styles.subCatChip, { backgroundColor: colors.surface, borderColor: colors.border }]}
+                      >
+                        <AppText style={[styles.subCatChipText, { color: colors.text }]}>{sc.name}</AppText>
+                        <TouchableOpacity
+                          onPress={() => handleRemoveSubCategory(sc.id)}
+                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                          style={{ marginLeft: 6 }}
+                        >
+                          <Ionicons name="close-circle" size={16} color={colors.textMuted} />
+                        </TouchableOpacity>
+                      </View>
+                    ))}
+                  </View>
+                ) : (
+                  <AppText style={[styles.subCatHint, { color: colors.textMuted }]}>
+                    No sub-categories yet. Adding expenses requires selecting a sub-category.
+                  </AppText>
+                )}
               </View>
 
               <TouchableOpacity style={[styles.saveButton, { backgroundColor: colors.primary }]} onPress={handleSave}>
@@ -319,6 +404,51 @@ const styles = StyleSheet.create({
     color: '#ff4444',
     fontSize: 16,
     fontWeight: 'bold',
+  },
+  subCatInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  subCatInput: {
+    flex: 1,
+    marginRight: 10,
+  },
+  addSubCatBtn: {
+    width: 52,
+    height: 52,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  subCatErrorText: {
+    color: '#ff4444',
+    fontSize: 12,
+    marginTop: 6,
+    marginLeft: 4,
+  },
+  subCatChipsContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginTop: 12,
+    gap: 8,
+  },
+  subCatChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 18,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  subCatChipText: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  subCatHint: {
+    fontSize: 12,
+    marginTop: 8,
+    marginLeft: 4,
+    fontStyle: 'italic',
   },
 });
 

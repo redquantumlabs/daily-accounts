@@ -21,27 +21,37 @@ export default function AddExpenseModal({ visible, onClose, expenseToEdit }: Add
   const { showAlert } = useAlert();
   const colors = useThemeColors();
   const { isDarkTheme } = useThemeContext();
-  const { addExpense, updateExpense, deleteExpense, categories, paymentModes } = useExpenseContext();
+  const { addExpense, updateExpense, deleteExpense, addSubCategory, categories, paymentModes } = useExpenseContext();
   const insets = useSafeAreaInsets();
 
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
   const [date, setDate] = useState(new Date());
   const [categoryId, setCategoryId] = useState<string | undefined>(undefined);
+  const [subCategoryId, setSubCategoryId] = useState<string | undefined>(undefined);
   const [paymentModeId, setPaymentModeId] = useState<string | undefined>(undefined);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [amountError, setAmountError] = useState('');
   const [descriptionError, setDescriptionError] = useState('');
   const [categoryError, setCategoryError] = useState('');
+  const [subCategoryError, setSubCategoryError] = useState('');
   const [paymentModeError, setPaymentModeError] = useState('');
   const [showAddCategory, setShowAddCategory] = useState(false);
   const [showAddPaymentMode, setShowAddPaymentMode] = useState(false);
+  const [isAddingSubCategory, setIsAddingSubCategory] = useState(false);
+  const [newSubCategoryName, setNewSubCategoryName] = useState('');
+  const [newSubCategoryError, setNewSubCategoryError] = useState('');
+
+  const selectedCategory = categories.find(c => c.id === categoryId);
+  const subCategories = selectedCategory?.subCategories || [];
 
   const clearErrors = () => {
     setAmountError('');
     setDescriptionError('');
     setCategoryError('');
+    setSubCategoryError('');
     setPaymentModeError('');
+    setNewSubCategoryError('');
   };
 
   // Use effect to populate fields when editing
@@ -52,17 +62,35 @@ export default function AddExpenseModal({ visible, onClose, expenseToEdit }: Add
         setDescription(expenseToEdit.description);
         setDate(new Date(expenseToEdit.date));
         setCategoryId(expenseToEdit.categoryId);
+        setSubCategoryId(expenseToEdit.subCategoryId);
         setPaymentModeId(expenseToEdit.paymentModeId);
       } else {
         setAmount('');
         setDescription('');
         setDate(new Date());
         setCategoryId(undefined);
+        setSubCategoryId(undefined);
         setPaymentModeId(undefined);
       }
+      setIsAddingSubCategory(false);
+      setNewSubCategoryName('');
       clearErrors();
     }
   }, [visible, expenseToEdit]);
+
+  const handleQuickAddSubCategory = async () => {
+    if (!categoryId) return;
+    setNewSubCategoryError('');
+    try {
+      const created = await addSubCategory(categoryId, newSubCategoryName);
+      setSubCategoryId(created.id);
+      setSubCategoryError('');
+      setNewSubCategoryName('');
+      setIsAddingSubCategory(false);
+    } catch (e: any) {
+      setNewSubCategoryError(e.message || 'Failed to add sub-category.');
+    }
+  };
 
   const placeholderColor = colors.textMuted;
 
@@ -82,6 +110,18 @@ export default function AddExpenseModal({ visible, onClose, expenseToEdit }: Add
     if (!isValidCategory) {
       setCategoryError('Please select a category.');
       hasError = true;
+    } else {
+      const cat = categories.find(c => c.id === categoryId);
+      const catSubs = cat?.subCategories || [];
+      const isValidSubCategory = subCategoryId && catSubs.some(sc => sc.id === subCategoryId);
+      if (!isValidSubCategory) {
+        setSubCategoryError(
+          catSubs.length === 0
+            ? 'Please add and select a sub-category.'
+            : 'Please select a sub-category.'
+        );
+        hasError = true;
+      }
     }
 
     const isValidPaymentMode = paymentModeId && paymentModes.some(p => p.id === paymentModeId);
@@ -94,9 +134,9 @@ export default function AddExpenseModal({ visible, onClose, expenseToEdit }: Add
 
     try {
       if (expenseToEdit) {
-        await updateExpense(expenseToEdit.id, Number(amount), description, date, categoryId, paymentModeId);
+        await updateExpense(expenseToEdit.id, Number(amount), description, date, categoryId, paymentModeId, subCategoryId);
       } else {
-        await addExpense(Number(amount), description, date, categoryId, paymentModeId);
+        await addExpense(Number(amount), description, date, categoryId, paymentModeId, subCategoryId);
       }
       Keyboard.dismiss();
       onClose();
@@ -153,6 +193,8 @@ export default function AddExpenseModal({ visible, onClose, expenseToEdit }: Add
               </TouchableOpacity>
             </View>
 
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 8 }}>
+
             <View style={styles.inputWrapper}>
               <AppText style={styles.label}>Amount</AppText>
               <TextInput
@@ -204,7 +246,17 @@ export default function AddExpenseModal({ visible, onClose, expenseToEdit }: Add
                       styles.categoryChip,
                       { backgroundColor: categoryId === cat.id ? cat.color : colors.surface }
                     ]}
-                    onPress={() => { setCategoryId(cat.id); setCategoryError(''); }}
+                    onPress={() => {
+                      if (categoryId !== cat.id) {
+                        setCategoryId(cat.id);
+                        setSubCategoryId(undefined);
+                        setSubCategoryError('');
+                        setIsAddingSubCategory(false);
+                        setNewSubCategoryName('');
+                        setNewSubCategoryError('');
+                      }
+                      setCategoryError('');
+                    }}
                   >
                     <Ionicons name={cat.icon as any} size={16} color={categoryId === cat.id ? '#fff' : cat.color} style={{ marginRight: 6 }} />
                     <AppText style={{ color: categoryId === cat.id ? '#fff' : colors.text, fontWeight: '600' }}>{cat.name}</AppText>
@@ -222,6 +274,66 @@ export default function AddExpenseModal({ visible, onClose, expenseToEdit }: Add
               </ScrollView>
               {categoryError ? <AppText style={styles.fieldErrorText}>{categoryError}</AppText> : null}
             </View>
+
+            {selectedCategory && (
+              <View style={styles.inputWrapper}>
+                <AppText style={styles.label}>Sub-Category *</AppText>
+                <ScrollView keyboardShouldPersistTaps="handled" horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll} contentContainerStyle={{ flexDirection: 'row', alignItems: 'center' }}>
+                  {subCategories.map((sc) => {
+                    const isSelected = subCategoryId === sc.id;
+                    return (
+                      <TouchableOpacity
+                        key={sc.id}
+                        style={[
+                          styles.categoryChip,
+                          {
+                            backgroundColor: isSelected ? selectedCategory.color : colors.surface,
+                            borderWidth: isSelected ? 0 : 1,
+                            borderColor: colors.border,
+                          }
+                        ]}
+                        onPress={() => { setSubCategoryId(sc.id); setSubCategoryError(''); }}
+                      >
+                        <AppText style={{ color: isSelected ? '#fff' : colors.text, fontWeight: '600' }}>{sc.name}</AppText>
+                      </TouchableOpacity>
+                    );
+                  })}
+                  <TouchableOpacity
+                    style={[styles.categoryChip, { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.primary, borderStyle: 'dashed' }]}
+                    onPress={() => {
+                      setIsAddingSubCategory(prev => !prev);
+                      setNewSubCategoryError('');
+                    }}
+                  >
+                    <Ionicons name={isAddingSubCategory ? 'close' : 'add'} size={16} color={colors.primary} style={{ marginRight: 4 }} />
+                    <AppText style={{ color: colors.primary, fontWeight: '600' }}>
+                      {isAddingSubCategory ? 'Cancel' : 'Add New'}
+                    </AppText>
+                  </TouchableOpacity>
+                </ScrollView>
+                {isAddingSubCategory && (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}>
+                    <TextInput
+                      style={[styles.input, { flex: 1, height: 44, marginRight: 8, backgroundColor: colors.surface, color: colors.text, borderColor: colors.border }]}
+                      placeholder={`New ${selectedCategory.name} sub-category`}
+                      placeholderTextColor={placeholderColor}
+                      value={newSubCategoryName}
+                      onChangeText={(text) => { setNewSubCategoryName(text); setNewSubCategoryError(''); }}
+                      onSubmitEditing={handleQuickAddSubCategory}
+                      returnKeyType="done"
+                    />
+                    <TouchableOpacity
+                      style={{ height: 44, paddingHorizontal: 14, borderRadius: 12, backgroundColor: colors.primary, justifyContent: 'center', alignItems: 'center' }}
+                      onPress={handleQuickAddSubCategory}
+                    >
+                      <AppText style={{ color: '#fff', fontWeight: 'bold' }}>Add</AppText>
+                    </TouchableOpacity>
+                  </View>
+                )}
+                {newSubCategoryError ? <AppText style={styles.fieldErrorText}>{newSubCategoryError}</AppText> : null}
+                {subCategoryError ? <AppText style={styles.fieldErrorText}>{subCategoryError}</AppText> : null}
+              </View>
+            )}
 
             <View style={styles.inputWrapper}>
               <AppText style={styles.label}>Payment Mode</AppText>
@@ -273,6 +385,7 @@ export default function AddExpenseModal({ visible, onClose, expenseToEdit }: Add
                 <AppText style={styles.deleteButtonText}>Delete Expense</AppText>
               </TouchableOpacity>
             )}
+            </ScrollView>
 
           </KeyboardAvoidingView>
         </View>
@@ -295,6 +408,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 24,
     padding: 24,
     minHeight: 400,
+    maxHeight: '90%',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -2 },
     shadowOpacity: 0.1,

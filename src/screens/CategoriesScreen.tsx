@@ -111,6 +111,11 @@ export default function CategoriesScreen() {
                     )}
                   </View>
                   <AppText style={[styles.catName, { color: colors.text }]} numberOfLines={1}>{cat.name}</AppText>
+                  <AppText style={styles.subCatCount} numberOfLines={1}>
+                    {(cat.subCategories?.length || 0) === 0
+                      ? 'No sub-categories'
+                      : `${cat.subCategories!.length} sub-categor${cat.subCategories!.length === 1 ? 'y' : 'ies'}`}
+                  </AppText>
                 </TouchableOpacity>
               );
             })}
@@ -208,6 +213,11 @@ const styles = StyleSheet.create({
   catName: {
     fontSize: 16,
     fontWeight: '600',
+  },
+  subCatCount: {
+    fontSize: 11,
+    color: '#888',
+    marginTop: 4,
   },
   fab: {
     position: 'absolute',

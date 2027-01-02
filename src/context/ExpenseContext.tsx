@@ -14,12 +14,18 @@ import {
 } from '../utils/scheduledExpenseScheduler';
 import { FlipCardConfig, FlipCardPair, DEFAULT_FLIP_CARD_CONFIG } from '../types/flipCard';
 
+export interface SubCategory {
+  id: string;
+  name: string;
+}
+
 export interface Expense {
   id: string;
   amount: number;
   description: string;
   date: string; // ISO string
   categoryId?: string;
+  subCategoryId?: string;
   paymentModeId?: string;
 }
 
@@ -41,6 +47,7 @@ export interface Category {
   name: string;
   icon: string;
   color: string;
+  subCategories?: SubCategory[];
 }
 
 export interface PaymentMode {
@@ -76,8 +83,8 @@ interface ExpenseContextType {
   updateFlipCardConfig: (config: FlipCardConfig) => Promise<void>;
   toggleFlipCardEnabled: (val: boolean) => Promise<void>;
   monthlyIncomes: Record<string, { gross: number; deduction: number }>;
-  addExpense: (amount: number, description: string, date: Date, categoryId?: string, paymentModeId?: string) => Promise<void>;
-  updateExpense: (id: string, amount: number, description: string, date: Date, categoryId?: string, paymentModeId?: string) => Promise<void>;
+  addExpense: (amount: number, description: string, date: Date, categoryId?: string, paymentModeId?: string, subCategoryId?: string) => Promise<void>;
+  updateExpense: (id: string, amount: number, description: string, date: Date, categoryId?: string, paymentModeId?: string, subCategoryId?: string) => Promise<void>;
   deleteExpense: (id: string) => Promise<void>;
   bulkDeleteExpenses: (ids: string[]) => Promise<void>;
   reorderExpensesByDate: (dateStr: string, reorderedDayExpenses: Expense[]) => Promise<void>;
@@ -93,8 +100,9 @@ interface ExpenseContextType {
   
   updateMonthlyIncome: (monthYear: string, gross: number, deduction: number) => Promise<void>;
   
-  addCategory: (name: string, icon: string, color: string) => Promise<void>;
-  updateCategory: (id: string, name: string, icon: string, color: string) => Promise<void>;
+  addCategory: (name: string, icon: string, color: string, subCategories?: SubCategory[]) => Promise<void>;
+  updateCategory: (id: string, name: string, icon: string, color: string, subCategories?: SubCategory[]) => Promise<void>;
+  addSubCategory: (categoryId: string, name: string) => Promise<SubCategory>;
   deleteCategory: (id: string) => Promise<void>;
   bulkDeleteCategories: (ids: string[]) => Promise<void>;
 
@@ -181,6 +189,7 @@ const ExpenseContext = createContext<ExpenseContextType>({
   updateMonthlyIncome: async () => {},
   addCategory: async () => {},
   updateCategory: async () => {},
+  addSubCategory: async () => ({ id: '', name: '' }),
   deleteCategory: async () => {},
   bulkDeleteCategories: async () => {},
   addPaymentMode: async () => {},
@@ -583,13 +592,14 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
   }, [expenses, currency, isLoading, summaryTime, monthlySummaryTime, prevMonthSummaryDay, prevMonthSummaryTime, reminderTimes]);
 
-  const addExpense = async (amount: number, description: string, date: Date, categoryId?: string, paymentModeId?: string) => {
+  const addExpense = async (amount: number, description: string, date: Date, categoryId?: string, paymentModeId?: string, subCategoryId?: string) => {
     const newExpense: Expense = {
       id: Date.now().toString(),
       amount: roundAmount(amount),
       description,
       date: date.toISOString(),
       categoryId,
+      subCategoryId,
       paymentModeId,
     };
 
@@ -600,10 +610,10 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
     await AsyncStorage.setItem(storageKey, JSON.stringify(newExpenses));
   };
 
-  const updateExpense = async (id: string, amount: number, description: string, date: Date, categoryId?: string, paymentModeId?: string) => {
+  const updateExpense = async (id: string, amount: number, description: string, date: Date, categoryId?: string, paymentModeId?: string, subCategoryId?: string) => {
     const updatedExpenses = expenses.map(exp => 
       exp.id === id 
-        ? { ...exp, amount: roundAmount(amount), description, date: date.toISOString(), categoryId, paymentModeId } 
+        ? { ...exp, amount: roundAmount(amount), description, date: date.toISOString(), categoryId, subCategoryId, paymentModeId } 
         : exp
     );
     
@@ -906,19 +916,62 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
     await AsyncStorage.setItem(monthlyIncomesStorageKey, JSON.stringify(updated));
   };
 
-  const addCategory = async (name: string, icon: string, color: string) => {
-    const newCat: Category = { id: Date.now().toString(), name, icon, color };
+  const addCategory = async (name: string, icon: string, color: string, subCategories?: SubCategory[]) => {
+    const newCat: Category = {
+      id: Date.now().toString(),
+      name,
+      icon,
+      color,
+      subCategories: subCategories ? [...subCategories].sort((a, b) => a.name.localeCompare(b.name)) : [],
+    };
     const updated = [...categories, newCat].sort((a, b) => a.name.localeCompare(b.name));
     setCategories(updated);
     await AsyncStorage.setItem(categoriesStorageKey, JSON.stringify(updated));
   };
 
-  const updateCategory = async (id: string, name: string, icon: string, color: string) => {
+  const updateCategory = async (id: string, name: string, icon: string, color: string, subCategories?: SubCategory[]) => {
     const updatedCategories = categories
-      .map(cat => (cat.id === id ? { ...cat, name, icon, color } : cat))
+      .map(cat =>
+        cat.id === id
+          ? {
+              ...cat,
+              name,
+              icon,
+              color,
+              subCategories: subCategories !== undefined
+                ? [...subCategories].sort((a, b) => a.name.localeCompare(b.name))
+                : (cat.subCategories || []),
+            }
+          : cat
+      )
       .sort((a, b) => a.name.localeCompare(b.name));
     setCategories(updatedCategories);
     await AsyncStorage.setItem(categoriesStorageKey, JSON.stringify(updatedCategories));
+  };
+
+  const addSubCategory = async (categoryId: string, name: string): Promise<SubCategory> => {
+    const trimmed = name.trim();
+    if (!trimmed) {
+      throw new Error('Please enter a sub-category name.');
+    }
+    const targetCat = categories.find(c => c.id === categoryId);
+    if (!targetCat) {
+      throw new Error('Selected category not found.');
+    }
+    const existing = targetCat.subCategories || [];
+    const duplicate = existing.find(sc => sc.name.toLowerCase() === trimmed.toLowerCase());
+    if (duplicate) {
+      throw new Error('A sub-category with this name already exists.');
+    }
+    const newSub: SubCategory = { id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name: trimmed };
+    const updatedCategories = categories.map(cat =>
+      cat.id === categoryId
+        ? { ...cat, subCategories: [...existing, newSub].sort((a, b) => a.name.localeCompare(b.name)) }
+        : cat
+    );
+    setCategories(updatedCategories);
+    await AsyncStorage.setItem(categoriesStorageKey, JSON.stringify(updatedCategories));
+    return newSub;
   };
 
   const deleteCategory = async (id: string) => {
@@ -1275,7 +1328,7 @@ export const ExpenseProvider: React.FC<{ children: React.ReactNode }> = ({ child
       addExpense, updateExpense, deleteExpense, bulkDeleteExpenses, reorderExpensesByDate,
       scheduleExpense, updateScheduledExpense, deleteScheduledExpense, executeScheduledExpenseNow, processPendingScheduledExpenses, clearArchivedScheduledExpenses, clearPendingScheduledExpenses, bulkImportScheduledExpenses,
       updateMonthlyIncome,
-      addCategory, updateCategory, deleteCategory, bulkDeleteCategories,
+      addCategory, updateCategory, addSubCategory, deleteCategory, bulkDeleteCategories,
       addPaymentMode, updatePaymentMode, deletePaymentMode, bulkDeletePaymentModes,
       bulkImport,
       updateCurrency, updateBudgets, toggleShowMonthlyBudget, toggleAmountsVisibility, toggleShowYearlyBudget, toggleShowYearCard, updateAnalyticsChartType, updateChartStyle,

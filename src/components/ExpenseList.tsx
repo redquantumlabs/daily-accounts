@@ -153,15 +153,17 @@ export default function ExpenseList({ ListHeaderComponent, hideTitle, isExpenses
       if (searchQuery) {
         const query = searchQuery.toLowerCase();
         const cat = categories.find(c => c.id === exp.categoryId);
+        const subCat = cat?.subCategories?.find(sc => sc.id === exp.subCategoryId);
         const pMode = paymentModes.find(m => m.id === exp.paymentModeId);
 
         const matchDesc = exp.description.toLowerCase().includes(query);
         const matchAmt = formatAmount(exp.amount).includes(query);
         const matchCat = cat && cat.name.toLowerCase().includes(query);
+        const matchSubCat = subCat && subCat.name.toLowerCase().includes(query);
         const matchMode = pMode && pMode.name.toLowerCase().includes(query);
         const matchDate = new Date(exp.date).toLocaleDateString().toLowerCase().includes(query);
 
-        if (!matchDesc && !matchAmt && !matchCat && !matchMode && !matchDate) {
+        if (!matchDesc && !matchAmt && !matchCat && !matchSubCat && !matchMode && !matchDate) {
           return false;
         }
       }
@@ -569,6 +571,7 @@ export default function ExpenseList({ ListHeaderComponent, hideTitle, isExpenses
 
     const exp = item.expense;
     const category = categories.find(c => c.id === exp.categoryId);
+    const subCategory = category?.subCategories?.find(sc => sc.id === exp.subCategoryId);
     const paymentMode = paymentModes.find(m => m.id === exp.paymentModeId);
 
     const renderRightActions = (_progress: SharedValue<number>, dragX: SharedValue<number>) => (
@@ -644,8 +647,16 @@ export default function ExpenseList({ ListHeaderComponent, hideTitle, isExpenses
               )}
               <View style={{ flex: 1, paddingRight: 10 }}>
                 <AppText style={[styles.expenseDesc, { color: colors.text }]} numberOfLines={1}>{exp.description}</AppText>
-                <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4, flexWrap: 'wrap' }}>
                   <AppText style={styles.expenseDate}>{new Date(exp.date).toLocaleDateString()}</AppText>
+                  {subCategory && (
+                    <>
+                      <AppText style={styles.dotSeparator}>•</AppText>
+                      <AppText style={[styles.paymentModeText, { color: category?.color || colors.textMuted }]} numberOfLines={1}>
+                        {subCategory.name}
+                      </AppText>
+                    </>
+                  )}
                   {paymentMode && (
                     <>
                       <AppText style={styles.dotSeparator}>•</AppText>
