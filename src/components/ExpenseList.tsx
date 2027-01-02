@@ -667,21 +667,21 @@ export default function ExpenseList({ ListHeaderComponent, hideTitle, isExpenses
               )}
               <View style={{ flex: 1, paddingRight: 10 }}>
                 <AppText style={[styles.expenseDesc, { color: colors.text }]} numberOfLines={1}>{exp.description}</AppText>
-                <AppText style={[styles.expenseDate, { marginTop: 3 }]}>{new Date(exp.date).toLocaleDateString()}</AppText>
                 {(subCategory || paymentMode) && (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 5 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
                     {subCategory && (
                       <View
                         style={{
-                          paddingHorizontal: 8,
-                          paddingVertical: 2,
-                          borderRadius: 6,
+                          paddingHorizontal: 6,
+                          paddingVertical: 1,
+                          borderRadius: 5,
                           backgroundColor: category?.color ? `${category.color}1F` : colors.surface,
+                          flexShrink: 1,
                         }}
                       >
                         <AppText
                           style={{
-                            fontSize: 11,
+                            fontSize: 10,
                             fontWeight: '600',
                             color: category?.color || colors.textMuted,
                           }}
@@ -696,17 +696,17 @@ export default function ExpenseList({ ListHeaderComponent, hideTitle, isExpenses
                         style={{
                           flexDirection: 'row',
                           alignItems: 'center',
-                          paddingHorizontal: 8,
-                          paddingVertical: 2,
-                          borderRadius: 6,
+                          paddingHorizontal: 6,
+                          paddingVertical: 1,
+                          borderRadius: 5,
                           backgroundColor: paymentMode.color ? `${paymentMode.color}1F` : colors.surface,
                           flexShrink: 1,
                         }}
                       >
-                        <Ionicons name={paymentMode.icon as any} size={11} color={paymentMode.color} style={{ marginRight: 4 }} />
+                        <Ionicons name={paymentMode.icon as any} size={10} color={paymentMode.color} style={{ marginRight: 3 }} />
                         <AppText
                           style={{
-                            fontSize: 11,
+                            fontSize: 10,
                             fontWeight: '600',
                             color: paymentMode.color,
                             flexShrink: 1,
@@ -721,9 +721,14 @@ export default function ExpenseList({ ListHeaderComponent, hideTitle, isExpenses
                 )}
               </View>
             </View>
-            <AppText style={[styles.expenseAmount, { color: '#ff4444' }]}>
-              {displayHidden ? '••••••' : `-${currency}${formatAmount(exp.amount)}`}
-            </AppText>
+            <View style={{ alignItems: 'flex-end' }}>
+              <AppText style={[styles.expenseAmount, { color: '#ff4444' }]}>
+                {displayHidden ? '••••••' : `-${currency}${formatAmount(exp.amount)}`}
+              </AppText>
+              <AppText style={[styles.expenseDate, { fontSize: 11, marginTop: 3 }]}>
+                {new Date(exp.date).toLocaleDateString()}
+              </AppText>
+            </View>
           </TouchableOpacity>
         </Swipeable>
       </ScaleDecorator>
