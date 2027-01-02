@@ -58,6 +58,7 @@ export default function AnalyticsScreen() {
   const [selectedYears, setSelectedYears] = useState<number[]>([]);
   const [selectedMonths, setSelectedMonths] = useState<number[]>([]);
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([]);
+  const [selectedSubCategoryIds, setSelectedSubCategoryIds] = useState<string[]>([]);
   const [selectedPaymentModeIds, setSelectedPaymentModeIds] = useState<string[]>([]);
   const [isDownloading, setIsDownloading] = useState(false);
 
@@ -75,6 +76,19 @@ export default function AnalyticsScreen() {
   const availableCategories = useMemo(() => {
     const usedIds = new Set(expenses.map(e => e.categoryId).filter(Boolean));
     return categories.filter(c => usedIds.has(c.id));
+  }, [expenses, categories]);
+
+  const availableSubCategories = useMemo(() => {
+    const usedIds = new Set(expenses.map(e => e.subCategoryId).filter(Boolean));
+    const result: { id: string; name: string; categoryId: string; categoryName: string }[] = [];
+    categories.forEach(cat => {
+      (cat.subCategories || []).forEach(sc => {
+        if (usedIds.has(sc.id)) {
+          result.push({ id: sc.id, name: sc.name, categoryId: cat.id, categoryName: cat.name });
+        }
+      });
+    });
+    return result.sort((a, b) => a.name.localeCompare(b.name));
   }, [expenses, categories]);
 
   const availablePaymentModes = useMemo(() => {
@@ -105,12 +119,14 @@ export default function AnalyticsScreen() {
         if (selectedMonths.length > 0 && !selectedMonths.includes(expMonth)) return false;
         // Filter by Category
         if (selectedCategoryIds.length > 0 && (!exp.categoryId || !selectedCategoryIds.includes(exp.categoryId))) return false;
+        // Filter by Sub-Category
+        if (selectedSubCategoryIds.length > 0 && (!exp.subCategoryId || !selectedSubCategoryIds.includes(exp.subCategoryId))) return false;
         // Filter by Payment Mode
         if (selectedPaymentModeIds.length > 0 && (!exp.paymentModeId || !selectedPaymentModeIds.includes(exp.paymentModeId))) return false;
       }
       return true;
     });
-  }, [expenses, activeFilter, selectedYears, selectedMonths, selectedCategoryIds, selectedPaymentModeIds]);
+  }, [expenses, activeFilter, selectedYears, selectedMonths, selectedCategoryIds, selectedSubCategoryIds, selectedPaymentModeIds]);
 
   const totalSpent = useMemo(
     () => filteredExpenses.reduce((sum, exp) => sum + exp.amount, 0),
@@ -460,6 +476,7 @@ export default function AnalyticsScreen() {
         availableYears={availableYears}
         availableMonths={availableMonths}
         availableCategories={availableCategories}
+        availableSubCategories={availableSubCategories}
         availablePaymentModes={availablePaymentModes}
         selectedYears={selectedYears}
         setSelectedYears={setSelectedYears}
@@ -467,6 +484,8 @@ export default function AnalyticsScreen() {
         setSelectedMonths={setSelectedMonths}
         selectedCategoryIds={selectedCategoryIds}
         setSelectedCategoryIds={setSelectedCategoryIds}
+        selectedSubCategoryIds={selectedSubCategoryIds}
+        setSelectedSubCategoryIds={setSelectedSubCategoryIds}
         selectedPaymentModeIds={selectedPaymentModeIds}
         setSelectedPaymentModeIds={setSelectedPaymentModeIds}
         onClearAll={() => setActiveFilter('This Month')}

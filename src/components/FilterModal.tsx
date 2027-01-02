@@ -12,6 +12,7 @@ interface FilterModalProps {
   availableYears: number[];
   availableMonths: number[];
   availableCategories: { id: string; name: string }[];
+  availableSubCategories?: { id: string; name: string; categoryId: string; categoryName?: string }[];
   availablePaymentModes: { id: string; name: string }[];
 
   selectedYears: number[];
@@ -22,6 +23,9 @@ interface FilterModalProps {
 
   selectedCategoryIds: string[];
   setSelectedCategoryIds: (val: string[]) => void;
+
+  selectedSubCategoryIds?: string[];
+  setSelectedSubCategoryIds?: (val: string[]) => void;
 
   selectedPaymentModeIds: string[];
   setSelectedPaymentModeIds: (val: string[]) => void;
@@ -52,9 +56,28 @@ export default function FilterModal(props: FilterModalProps) {
 
   const toggleCategory = (id: string) => {
     if (props.selectedCategoryIds.includes(id)) {
-      props.setSelectedCategoryIds(props.selectedCategoryIds.filter(catId => catId !== id));
+      const nextCatIds = props.selectedCategoryIds.filter(catId => catId !== id);
+      props.setSelectedCategoryIds(nextCatIds);
+      if (props.setSelectedSubCategoryIds && props.selectedSubCategoryIds && props.availableSubCategories && nextCatIds.length > 0) {
+        const validSubIds = new Set(
+          props.availableSubCategories
+            .filter(sc => nextCatIds.includes(sc.categoryId))
+            .map(sc => sc.id)
+        );
+        props.setSelectedSubCategoryIds(props.selectedSubCategoryIds.filter(scId => validSubIds.has(scId)));
+      }
     } else {
       props.setSelectedCategoryIds([...props.selectedCategoryIds, id]);
+    }
+  };
+
+  const toggleSubCategory = (id: string) => {
+    if (!props.setSelectedSubCategoryIds) return;
+    const current = props.selectedSubCategoryIds || [];
+    if (current.includes(id)) {
+      props.setSelectedSubCategoryIds(current.filter(scId => scId !== id));
+    } else {
+      props.setSelectedSubCategoryIds([...current, id]);
     }
   };
 
@@ -70,15 +93,22 @@ export default function FilterModal(props: FilterModalProps) {
     props.setSelectedYears([]);
     props.setSelectedMonths([]);
     props.setSelectedCategoryIds([]);
+    if (props.setSelectedSubCategoryIds) {
+      props.setSelectedSubCategoryIds([]);
+    }
     props.setSelectedPaymentModeIds([]);
     if (props.onClearAll) {
       props.onClearAll();
     }
   };
 
-  const renderChip = (label: string, isSelected: boolean, onPress: () => void) => (
+  const visibleSubCategories = (props.availableSubCategories || []).filter(sc =>
+    props.selectedCategoryIds.length === 0 || props.selectedCategoryIds.includes(sc.categoryId)
+  );
+
+  const renderChip = (label: string, isSelected: boolean, onPress: () => void, chipKey?: string) => (
     <TouchableOpacity
-      key={label}
+      key={chipKey ?? label}
       style={[
         styles.chip,
         { backgroundColor: isSelected ? colors.primary : (colors.border) }
@@ -129,7 +159,26 @@ export default function FilterModal(props: FilterModalProps) {
             <View style={styles.section}>
               <AppText style={[styles.sectionTitle, { color: colors.text }]}>Category</AppText>
               <View style={styles.chipContainer}>
-                {props.availableCategories.map(c => renderChip(c.name, props.selectedCategoryIds.includes(c.id), () => toggleCategory(c.id)))}
+                {props.availableCategories.map(c => renderChip(c.name, props.selectedCategoryIds.includes(c.id), () => toggleCategory(c.id), c.id))}
+              </View>
+            </View>
+          )}
+
+          {/* Sub-Categories */}
+          {props.setSelectedSubCategoryIds && visibleSubCategories.length > 0 && (
+            <View style={styles.section}>
+              <AppText style={[styles.sectionTitle, { color: colors.text }]}>Sub-Category</AppText>
+              <View style={styles.chipContainer}>
+                {visibleSubCategories.map(sc => {
+                  const hasDuplicateName = visibleSubCategories.some(other => other.id !== sc.id && other.name.toLowerCase() === sc.name.toLowerCase());
+                  const chipLabel = hasDuplicateName && sc.categoryName ? `${sc.name} (${sc.categoryName})` : sc.name;
+                  return renderChip(
+                    chipLabel,
+                    (props.selectedSubCategoryIds || []).includes(sc.id),
+                    () => toggleSubCategory(sc.id),
+                    sc.id
+                  );
+                })}
               </View>
             </View>
           )}
@@ -139,7 +188,7 @@ export default function FilterModal(props: FilterModalProps) {
             <View style={styles.section}>
               <AppText style={[styles.sectionTitle, { color: colors.text }]}>Payment Mode</AppText>
               <View style={styles.chipContainer}>
-                {props.availablePaymentModes.map(p => renderChip(p.name, props.selectedPaymentModeIds.includes(p.id), () => togglePaymentMode(p.id)))}
+                {props.availablePaymentModes.map(p => renderChip(p.name, props.selectedPaymentModeIds.includes(p.id), () => togglePaymentMode(p.id), p.id))}
               </View>
             </View>
           )}

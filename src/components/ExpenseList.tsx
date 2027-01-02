@@ -123,6 +123,7 @@ export default function ExpenseList({ ListHeaderComponent, hideTitle, isExpenses
   const [selectedYears, setSelectedYears] = useState<number[]>([]);
   const [selectedMonths, setSelectedMonths] = useState<number[]>([]);
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([]);
+  const [selectedSubCategoryIds, setSelectedSubCategoryIds] = useState<string[]>([]);
   const [selectedPaymentModeIds, setSelectedPaymentModeIds] = useState<string[]>([]);
 
   // Compute available filter options dynamically from expenses
@@ -139,6 +140,19 @@ export default function ExpenseList({ ListHeaderComponent, hideTitle, isExpenses
   const availableCategories = useMemo(() => {
     const usedIds = new Set(expenses.map(e => e.categoryId).filter(Boolean));
     return categories.filter(c => usedIds.has(c.id));
+  }, [expenses, categories]);
+
+  const availableSubCategories = useMemo(() => {
+    const usedIds = new Set(expenses.map(e => e.subCategoryId).filter(Boolean));
+    const result: { id: string; name: string; categoryId: string; categoryName: string }[] = [];
+    categories.forEach(cat => {
+      (cat.subCategories || []).forEach(sc => {
+        if (usedIds.has(sc.id)) {
+          result.push({ id: sc.id, name: sc.name, categoryId: cat.id, categoryName: cat.name });
+        }
+      });
+    });
+    return result.sort((a, b) => a.name.localeCompare(b.name));
   }, [expenses, categories]);
 
   const availablePaymentModes = useMemo(() => {
@@ -202,6 +216,11 @@ export default function ExpenseList({ ListHeaderComponent, hideTitle, isExpenses
         return false;
       }
 
+      // Filter by Sub-Category
+      if (selectedSubCategoryIds.length > 0 && (!exp.subCategoryId || !selectedSubCategoryIds.includes(exp.subCategoryId))) {
+        return false;
+      }
+
       // Filter by Payment Mode
       if (selectedPaymentModeIds.length > 0 && (!exp.paymentModeId || !selectedPaymentModeIds.includes(exp.paymentModeId))) {
         return false;
@@ -209,7 +228,7 @@ export default function ExpenseList({ ListHeaderComponent, hideTitle, isExpenses
 
       return true;
     }).sort((a, b) => a.date < b.date ? 1 : (a.date > b.date ? -1 : 0));
-  }, [expenses, searchQuery, selectedYears, selectedMonths, selectedCategoryIds, selectedPaymentModeIds, categories, paymentModes, dateFilter, monthFilter]);
+  }, [expenses, searchQuery, selectedYears, selectedMonths, selectedCategoryIds, selectedSubCategoryIds, selectedPaymentModeIds, categories, paymentModes, dateFilter, monthFilter]);
 
   const total = getCurrentMonthTotal();
   const prevTotal = getPreviousMonthTotal();
@@ -326,6 +345,7 @@ export default function ExpenseList({ ListHeaderComponent, hideTitle, isExpenses
     selectedYears.length > 0 ||
     selectedMonths.length > 0 ||
     selectedCategoryIds.length > 0 ||
+    selectedSubCategoryIds.length > 0 ||
     selectedPaymentModeIds.length > 0 ||
     dateFilter ||
     monthFilter
@@ -704,9 +724,9 @@ export default function ExpenseList({ ListHeaderComponent, hideTitle, isExpenses
                 <Ionicons
                   name="options-outline"
                   size={22}
-                  color={(selectedYears.length > 0 || selectedMonths.length > 0 || selectedCategoryIds.length > 0 || selectedPaymentModeIds.length > 0) ? colors.primary : colors.text}
+                  color={(selectedYears.length > 0 || selectedMonths.length > 0 || selectedCategoryIds.length > 0 || selectedSubCategoryIds.length > 0 || selectedPaymentModeIds.length > 0) ? colors.primary : colors.text}
                 />
-                {(selectedYears.length > 0 || selectedMonths.length > 0 || selectedCategoryIds.length > 0 || selectedPaymentModeIds.length > 0) && (
+                {(selectedYears.length > 0 || selectedMonths.length > 0 || selectedCategoryIds.length > 0 || selectedSubCategoryIds.length > 0 || selectedPaymentModeIds.length > 0) && (
                   <View style={[styles.filterBadge, { backgroundColor: colors.primary }]} />
                 )}
               </TouchableOpacity>
@@ -881,6 +901,7 @@ export default function ExpenseList({ ListHeaderComponent, hideTitle, isExpenses
         availableYears={availableYears}
         availableMonths={availableMonths}
         availableCategories={availableCategories}
+        availableSubCategories={availableSubCategories}
         availablePaymentModes={availablePaymentModes}
         selectedYears={selectedYears}
         setSelectedYears={setSelectedYears}
@@ -888,6 +909,8 @@ export default function ExpenseList({ ListHeaderComponent, hideTitle, isExpenses
         setSelectedMonths={setSelectedMonths}
         selectedCategoryIds={selectedCategoryIds}
         setSelectedCategoryIds={setSelectedCategoryIds}
+        selectedSubCategoryIds={selectedSubCategoryIds}
+        setSelectedSubCategoryIds={setSelectedSubCategoryIds}
         selectedPaymentModeIds={selectedPaymentModeIds}
         setSelectedPaymentModeIds={setSelectedPaymentModeIds}
       />
