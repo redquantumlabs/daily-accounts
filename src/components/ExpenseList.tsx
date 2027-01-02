@@ -667,24 +667,58 @@ export default function ExpenseList({ ListHeaderComponent, hideTitle, isExpenses
               )}
               <View style={{ flex: 1, paddingRight: 10 }}>
                 <AppText style={[styles.expenseDesc, { color: colors.text }]} numberOfLines={1}>{exp.description}</AppText>
-                <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4, flexWrap: 'wrap' }}>
-                  <AppText style={styles.expenseDate}>{new Date(exp.date).toLocaleDateString()}</AppText>
-                  {subCategory && (
-                    <>
-                      <AppText style={styles.dotSeparator}>•</AppText>
-                      <AppText style={[styles.paymentModeText, { color: category?.color || colors.textMuted }]} numberOfLines={1}>
-                        {subCategory.name}
-                      </AppText>
-                    </>
-                  )}
-                  {paymentMode && (
-                    <>
-                      <AppText style={styles.dotSeparator}>•</AppText>
-                      <Ionicons name={paymentMode.icon as any} size={12} color={paymentMode.color} style={{ marginRight: 4 }} />
-                      <AppText style={[styles.paymentModeText, { color: paymentMode.color }]} numberOfLines={1}>{paymentMode.name}</AppText>
-                    </>
-                  )}
-                </View>
+                <AppText style={[styles.expenseDate, { marginTop: 3 }]}>{new Date(exp.date).toLocaleDateString()}</AppText>
+                {(subCategory || paymentMode) && (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 5 }}>
+                    {subCategory && (
+                      <View
+                        style={{
+                          paddingHorizontal: 8,
+                          paddingVertical: 2,
+                          borderRadius: 6,
+                          backgroundColor: category?.color ? `${category.color}1F` : colors.surface,
+                        }}
+                      >
+                        <AppText
+                          style={{
+                            fontSize: 11,
+                            fontWeight: '600',
+                            color: category?.color || colors.textMuted,
+                          }}
+                          numberOfLines={1}
+                        >
+                          {subCategory.name}
+                        </AppText>
+                      </View>
+                    )}
+                    {paymentMode && (
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          paddingHorizontal: 8,
+                          paddingVertical: 2,
+                          borderRadius: 6,
+                          backgroundColor: paymentMode.color ? `${paymentMode.color}1F` : colors.surface,
+                          flexShrink: 1,
+                        }}
+                      >
+                        <Ionicons name={paymentMode.icon as any} size={11} color={paymentMode.color} style={{ marginRight: 4 }} />
+                        <AppText
+                          style={{
+                            fontSize: 11,
+                            fontWeight: '600',
+                            color: paymentMode.color,
+                            flexShrink: 1,
+                          }}
+                          numberOfLines={1}
+                        >
+                          {paymentMode.name}
+                        </AppText>
+                      </View>
+                    )}
+                  </View>
+                )}
               </View>
             </View>
             <AppText style={[styles.expenseAmount, { color: '#ff4444' }]}>
